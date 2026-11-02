@@ -5,6 +5,42 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.25.1] - 2026-11-02
+
+### 修复轮:发版自检链、宪法 C7 口径、文档漂移与构建安全网(fix-001)
+
+**背景:** 对照同类项目(spec-kit / OpenSpec / BMAD-METHOD / GSD)做差距调研时,对本仓跑全套自检与只读排查,确认 13 处错误/漂移/风险;本轮修复其中错误级与测试有效性级项,设计级改进(契约 linter、多任务在途管理、hooks 自动化等)留作后续 add。
+
+### 修复
+
+- **发版自检链永不绿**:`npm run docsmap` 在文档树已存在的本仓被守卫拦截(exit 1),却被 CHANGELOG 0.25.0 与发版检查单列为"发版全套"必跑项。新增 `--check` 模式与 `npm run docsmap:check`:只读漂移检测(索引目录与 chapters/ 双向一致、章节 frontmatter 完整、骨架按章型分型、密钥扫描),干净 exit 0;裸 docsmap 保持生成器语义不变。发版检查单 §三 同步为 docsmap:check。首跑即抓到真实漂移:交付章与"正文五章"骨架分叉(见"已知未处理")。
+- **宪法 C7 按字面不可满足(1.0.0 → 1.1.0)**:原"五处"名单含 README 与 RELEASE-CHECKLIST,但两文件全文无裸版本号,"README 同步版本号"无从落地,且与 validate 断言 12 实际断言名单不一致。按执行口径修正为 package.json / marketplace.json / .zcode-plugin 三清单;C8 旧路径 `.planning/` 同步修正为 `.qiling/planning/`。
+- **`.qiling/` 工件未纳入版本控制**:C8"契约与决策永不触碰"的保护对象(openapi.yaml / decisions.md / constitution.md / 文档树)此前被 .gitignore 整目录忽略,无版本历史,误删即失。现纳入版本控制(仅忽略 planning-backups 与 build/add/bugfix 报告目录)。
+- **verify:flow 自证式测试**:20 项断言全程只读写沙盒内自产字符串,从不读真实工作流文件——文件损坏也全绿。补"插件仓真实文件存在性"断言组(workflows / templates / agents / skills 全部存在且非空 + 版本号单一来源断言);删除死导入 execSync。
+- **版本硬编码 0.18.0**:flow-verify.mjs 与 chapter-render.mjs 演示夹具写死旧版本,违反 docsmap 自立的"版本号单一来源 package.json"纪律。改从 package.json 读取。
+- **migrate 双布局并存静默忽略**:`.qiling/planning/` 与旧 `.planning/` 同在时旧目录不迁移也无提示。现显式警告并给出处置建议。
+- **jsonschema-check integer 放行浮点**:`2.5` 会被当作 integer 通过。改用 `Number.isInteger`。
+- **validate.mjs 两处未包裹的 readFileSync**:工作流/命令文件不可读时整脚本以未捕获异常栈退出而非走错误清单。改为记入错误清单并 continue。
+- **文档漂移**:README skills 清单补 ql-replace(列 10 实 11);README 与 ARCHITECTURE 的 GSD 差异表计数过时(命令 9/5、工作流 10/6,三套数字并存)统一为实际值(命令 11 + 4 旧名别名 / 工作流 13);README docs/ 树补 5 个已存在文件;"教科书式项目书"机制行与 docsmap 索引模板的"每章正文五章"改为双章型如实描述(起步章五章 / 交付章功能章制)。
+
+### 新增
+
+- **波次间绿基线门(GSD 式安全网)**:协调器在每个波次合并后、下一波派发前跑存量验证(package.json 的 test/typecheck/lint 存在即跑)——红灯禁止派发下一波,续接原 worker 修复至绿;无验证脚本记 N/A 放行。落点:agents/ql-builder-coordinator.md 步骤 6 + workflows/build-skeleton.md / build-fill.md 任务卡。"绿基线"从轮末终门变为波次之间的门,回归在合并当下暴露而非构建收尾。
+
+### 已知未处理(留档)
+
+- ql-doc 交付章实际结构(是什么/快速上手/使用说明/工作原理/设计取舍/实战案例 + 掌握自检)与设计文档"正文五章"的规格分歧:涉及交付章应该长什么样的设计决策,本轮只修生成器模板与 README 表述为双章型,规格对齐留作单独一轮处理。
+- `docs/器灵项目文档.md`(未跟踪草稿,模板 v2 试点)内含旧 C7 口径:去留待定,未提交、未修改。
+
+### 验证
+
+- `npm run validate` 0 错误(1 警告:ql-build 依赖 ql-deliver,既有预期项)
+- `npm run verify:flow` **25/25**(原 20 项 + 真实文件断言 5 项:workflows 13 / templates 15 / agents 4 / skills 11 全部存在非空 + 版本号单一来源)
+- `npm run verify:schema`、`npm run migrate:test` 22/22、`npm run agents:test` 21/21、`npm run chapter:render`、`npm run verify:ui` 全绿
+- `npm run docsmap:check` 无漂移(14 章按章型分型后全过;首跑曾抓到 12 处骨架分叉,即上文留档项)
+- `node scripts/agents.mjs --check` 管理块零漂移(重渲染含新 script docsmap:check 与 STATE 快照)
+- 五处版本号 0.25.1 一致(validate 断言 12 实测);CHANGELOG 顶部 = package.json
+
 ## [0.25.0] - 2026-10-11
 
 ### AGENTS.md 全局管控生成:未敲命令的会话也走器灵流程(add-003)

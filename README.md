@@ -109,7 +109,7 @@ Wave 2:依赖 Wave 1 的端点(并行)
 | **派发决策门** | 构建前三问(产物体积/独立性/交互性)+ 内联阈值(默认 2):小项目主会话内联构建,不付子代理冷启动开销;修复优先续接原 worker;任务卡共享前缀提升缓存命中 |
 | **实现基线** | 绿地(骨架=最小 mock,缺省)/ 棕地(spec-as-is:契约对齐存量实现,禁止 mock 化)双基线;design 冻结门做棕地检测并落决策,build 据此生成 worker 任务卡 |
 | **非 HTTP 项目支持** | design 勘察即判项目形态(HTTP 服务型 / 插件·CLI·MCP 型),后者按契约转译表落字段(servers→宿主入口、paths→命令/工具标识),不硬造 HTTP 假设;scan 提取器覆盖命令/工具注册与 `EventEmitter.fire`,`--patterns` 支持自定义提取器 |
-| **教科书式项目书** | /ql-scan、/ql-doc 产出为一本书:首页 = 前言 + 分篇目录 + 参考汇总 + 术语表;每章 = 本章导学(学习目标/前置/读法)→ 正文五章(是什么/快速上手/使用说明/配置与限制/故障排查)→ 本章小结/下一章 → 附录三章;章节内 `<!-- manual -->` 块供人工撰写,重扫自动保留 |
+| **教科书式项目书** | /ql-scan、/ql-doc 产出为一本书:首页 = 前言 + 分篇目录 + 参考汇总 + 术语表;起步章(/ql-scan)= 导学 → 正文五章(是什么/快速上手/使用说明/配置与限制/故障排查)→ 小结/下一章 → 附录三章;交付章(/ql-doc,功能章制)= 导学 → 是什么/快速上手/使用说明/工作原理/设计取舍/实战案例 → 小结/掌握自检 → 附录三章;章节内 `<!-- manual -->` 块供人工撰写,重扫自动保留 |
 | **决策轨迹** | 讨论中每个非显然设计选择落痕(决策/理由/否掉的备选/代价)到 decisions.md,append-only——worker 按设计意图填充,评审区分"实现错"与"契约滞后",加功能不静默推翻既有决策 |
 | **反套路评审** | reviewer 对照 8 条 AI 代码套路清单(mock 冒充实现、吞错误、契约字段未消费等)显式扫描,扫描结果可核 |
 | **AGENTS.md 全局管控** | /ql-init 把"按场景选命令"触发表、宪法铁律速览、契约纪律、STATE 快照渲染进项目根 AGENTS.md 的 `ql:managed` 管理块——宿主每轮会话自动注入,未敲 /ql- 命令的会话也按场景路由;确定性层(scripts/agents.mjs 提取工件渲染,幂等 + --check 测漂移)+ 手写区(管理块外永不触碰)双层(决策 D11) |
@@ -204,6 +204,7 @@ qiling/(器灵)
 │   ├── ql-doc/SKILL.md
 │   ├── ql-fix/SKILL.md
 │   ├── ql-add/SKILL.md
+│   ├── ql-replace/SKILL.md
 │   ├── ql-next/SKILL.md
 │   ├── ql-update/SKILL.md
 │   └── ql-init/SKILL.md
@@ -246,7 +247,12 @@ qiling/(器灵)
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── WALKING-SKELETON.md
-│   └── PARALLELIZATION.md     # 并行策略详细文档
+│   ├── PARALLELIZATION.md     # 并行策略详细文档
+│   ├── CHAPTER-ARCHITECTURE.md # 章节文档架构(教科书骨架与严谨性约定)
+│   ├── RELEASE-CHECKLIST.md   # 发版检查单(机械层 validate 断言 + 梳理层)
+│   ├── REFERENCES.md          # 参考项目与借鉴点
+│   ├── REVIEW-REPORT.md       # 评审报告样例
+│   └── VERIFICATION-REPORT.md # 验证报告样例
 ├── scripts/validate.mjs       # 骨架 + 自描述一致性验证
 ├── scripts/migrate.mjs        # 升级迁移引擎(ql-update 的确定性层)
 ├── scripts/agents.mjs         # AGENTS.md 管控块渲染器(ql-init 的确定性层)
@@ -264,10 +270,10 @@ qiling/(器灵)
 
 | 维度 | GSD Core | 本骨架 |
 |-----|----------|--------|
-| 核心循环 | 5 步 | **3 步 + 2 旁路 + 1 维护 + 状态入口** |
-| 命令 | 70+ | **9** |
+| 核心循环 | 5 步 | **3 步 + 3 旁路 + 1 维护 + 状态入口** |
+| 命令 | 70+ | **11**(另 4 个旧名别名) |
 | 子智能体 | 35+ | **4**(coach + coordinator + worker + reviewer) |
-| 工作流 | 110+ | **10** |
+| 工作流 | 110+ | **13** |
 | 适配运行时 | 17+ | **1**(Zcode) |
 | 讨论产出 | 模糊决策记录 | **OpenAPI + Mermaid** |
 | 构建方法 | 串行+波次并行 | **全自动波次并行 + Worktree 隔离** |

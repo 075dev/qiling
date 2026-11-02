@@ -10,11 +10,11 @@
 
 - **技术栈:** Node ≥ 20、纯 ESM、**零 npm 运行时依赖**(只用 node: 内置模块;UI 面板仅 vendored mermaid)
 - **非默认约定:** 全部产出用中文(宪法 C6);改行为先改契约(契约先行);决策 append-only(D2);发版五处版本同步 + `npm run validate` 断言兜底(C7)
-- **构建/自检:** 见下方管理块的"项目命令";发版前全套:`validate / verify:flow / verify:schema / chapter:render / migrate:test / docsmap / agents:test`
+- **构建/自检:** 见下方管理块的"项目命令";发版前全套:`validate / verify:flow / verify:schema / chapter:render / migrate:test / docsmap:check / agents:test`
 
 <!-- ql:managed:start -->
 
-## 器灵工作流管控(QiLing Workflow v0.25.0)
+## 器灵工作流管控(QiLing Workflow v0.25.1)
 
 > 本块由器灵从项目工件自动渲染(`<!-- ql:managed:start/end -->` 之间),请勿手改;
 > 更新方式:重跑 `/ql-init` 或 `node <插件>/scripts/agents.mjs`。块外是你的手写区,器灵永不修改。
@@ -55,12 +55,12 @@
 
 ### 当前位置(快照,提取自 STATE.md)
 
-- 状态:shipped · 阶段:1 · 最近活动:add-003 shipped(仅推送,用户确认;PR 不适用本仓直进 main 纪律;39c62c2..HEAD 推送 origin/main,hash 见 git log——STATE 被 AGENTS.md 管理块引用,不写自身提交号)
+- 状态:shipped · 阶段:1 · 最近活动:fix-001 shipped(0.25.1 修复轮:对照同类项目调研后修发版自检链 docsmap --check、宪法 C7 口径 1.1.0、文档漂移、flow 自证测试、波次间绿基线门;.qiling 工件入库;详见 CHANGELOG 0.25.1——STATE 被 AGENTS.md 管理块引用,不写自身提交号)
 - 文档树:`.qiling/docs/`(14 章 / 5 篇)——ZCode 中说"打开文档面板"即可视化阅读
 - 位置推导:`/ql-next`(只读零副作用)
 
 ### 项目命令(package.json scripts)
 
-`npm run validate`、`npm run rename`、`npm run verify:flow`、`npm run chapter:render`、`npm run docsmap`、`npm run migrate`、`npm run migrate:test`、`npm run verify:schema`、`npm run build:ui`、`npm run verify:ui`、`npm run agents`、`npm run agents:test`
+`npm run validate`、`npm run rename`、`npm run verify:flow`、`npm run chapter:render`、`npm run docsmap`、`npm run docsmap:check`、`npm run migrate`、`npm run migrate:test`、`npm run verify:schema`、`npm run build:ui`、`npm run verify:ui`、`npm run agents`、`npm run agents:test`
 
 <!-- ql:managed:end -->

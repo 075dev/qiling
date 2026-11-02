@@ -274,6 +274,13 @@ function runMigration(projectDir, { dryRun = false, checkOnly = false } = {}) {
   // 双路径入口:新布局 .qiling/planning/ 或旧布局 .planning/ 任一存在即可进入迁移流程
   const hasNewLayout = existsSync(join(projectDir, '.qiling', 'planning'));
   const hasOldLayout = existsSync(join(projectDir, '.planning'));
+  if (hasNewLayout && hasOldLayout) {
+    // 0.25.1 bugfix:此前两布局并存时旧目录被静默忽略(planning 变量取新路径,M6 的 detect
+    // 要求新布局不存在才触发)——不迁移也不提示,用户会以为迁完了。现在显式警告。
+    lines.push('⚠️ 检测到新旧布局并存(.qiling/planning/ 与 .planning/ 同在):本次以新布局为准,旧 .planning/ 不迁移也不改动。');
+    lines.push('   请人工核对旧目录无独有内容后删除或改名留档(如 .planning.migrated/),否则每次迁移都会重复此警告。');
+    lines.push('');
+  }
   if (!hasNewLayout && !hasOldLayout) {
     lines.push('未发现 .qiling/planning/(项目未用器灵初始化),无需迁移。');
     lines.push('若要开始使用:新项目 /ql-design;接手已有代码 /ql-scan。');

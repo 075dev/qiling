@@ -50,11 +50,12 @@ coverage/
 *.orig
 *.rej
 
-# 工作区规划文件(由 ql-design 阶段产出,不纳入版本控制)
-.planning/context/openapi.yaml
-.planning/context/event-flow.md
-.planning/STATE.md
-.planning/build/
+# 旧版布局(.qiling 前身,仅存量兼容,不再产生)
+.planning/
 
-# 器灵文档树(由 ql-scan / ql-doc 产出,项目本地文档)
-.qiling/
+# 器灵工件:.qiling/ 整体纳入版本控制(契约/决策/宪法是 C8"永不触碰"的保护对象,
+# 必须有版本历史;0.25.1 起仅忽略自动备份与构建产物)
+.qiling/planning-backups/
+.qiling/planning/build/
+.qiling/planning/add/
+.qiling/planning/bugfix/

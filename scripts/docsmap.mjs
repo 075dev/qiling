@@ -40,6 +40,7 @@
  * 用法:
  *   node scripts/docsmap.mjs [--root <dir>] [选项]
  *   node scripts/docsmap.mjs --update-index [--root <dir>]
+ *   node scripts/docsmap.mjs --check [--root <dir>]   # 只读漂移检测(索引一致/章节骨架/密钥),发版自检链用
  */
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, dirname, basename, relative } from 'node:path';
@@ -57,6 +58,7 @@ const flags = new Set();
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--force') { flags.add('force'); continue; }
   if (args[i] === '--update-index') { flags.add('update-index'); continue; }
+  if (args[i] === '--check') { flags.add('check'); continue; }
   if (args[i].startsWith('--')) {
     if (i + 1 >= args.length || args[i + 1].startsWith('--')) {
       console.error(`❌ 参数 ${args[i]} 缺少值`); process.exit(2);
@@ -68,6 +70,7 @@ for (let i = 0; i < args.length; i++) {
 
 const UPDATE_INDEX_ONLY = flags.has('update-index');
 const FORCE = flags.has('force');
+const CHECK_ONLY = flags.has('check');
 
 // ROOT:目标项目根(默认 = 插件仓库自身,兼容旧用法)
 import { isAbsolute, resolve } from 'node:path';
@@ -93,6 +96,80 @@ function gitHead(dir) {
   } catch { return null; }
 }
 const HEAD_COMMIT = gitHead(ROOT);
+
+// === 密钥扫描(硬门控:命中即失败,绝不带密钥入库;sink 可换收集器,--check 模式复用) ===
+const SECRET_PATTERNS = [
+  [/sk-[A-Za-z0-9]{20,}/, 'OpenAI 风格密钥'],
+  [/ghp_[A-Za-z0-9]{30,}/, 'GitHub PAT'],
+  [/github_pat_[A-Za-z0-9_]{20,}/, 'GitHub fine-grained PAT'],
+  [/AKIA[0-9A-Z]{16}/, 'AWS Access Key'],
+  [/-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----/, '私钥文件头'],
+  [/xox[baprs]-[A-Za-z0-9-]{10,}/, 'Slack token'],
+];
+function scanSecrets(text, where, sink = errors) {
+  for (const [re, label] of SECRET_PATTERNS) {
+    const hit = text.match(re);
+    if (hit) sink.push(`密钥扫描:${where} 命中 ${label}(\`${String(hit[0]).slice(0, 12)}…\`)——请检查扫描来源并移除,文档不得包含敏感值`);
+  }
+}
+
+// === --check 模式:只读检测文档树漂移,不写任何文件(发版自检链用,替代裸 docsmap) ===
+// 检测项:索引存在、章节 frontmatter 完整、章节骨架完整、索引目录与 chapters/ 双向一致、密钥扫描。
+// 语义:0.25.0 前文档树已存在时裸调用守卫退出(exit 1),被列入"发版全套"却永不绿;
+//       --check 把"已生成"当正常态,只报真漂移(缺章/断链/缺节/损坏),干净 exit 0。
+if (CHECK_ONLY) {
+  if (UPDATE_INDEX_ONLY || FORCE) {
+    console.error('❌ --check 与 --force / --update-index 互斥(检测模式不写盘)');
+    process.exit(2);
+  }
+  const checkErrors = [];
+  const docsDir = join(ROOT, '.qiling', 'docs');
+  const chaptersDirCk = join(docsDir, 'chapters');
+  if (!existsSync(chaptersDirCk)) {
+    console.error(`❌ --check:${chaptersDirCk} 不存在——文档树尚未生成,先运行 /ql-scan`);
+    process.exit(1);
+  }
+  const indexPathCk = join(docsDir, 'README.md');
+  if (!existsSync(indexPathCk)) checkErrors.push(`索引缺失:${indexPathCk}(运行 /ql-scan 或 --update-index 重建)`);
+  const files = readdirSync(chaptersDirCk).filter(f => /^chapter-\d+.*\.md$/.test(f)).sort();
+  if (files.length === 0) checkErrors.push('chapters/ 下没有任何章节文件');
+  // 骨架按章型分型:ql-scan 起步章(docsmap_init: true)= 正文五章;ql-doc 交付章 = 六节 + 掌握自检,
+  // 两者共同的最小骨架 = 导学 + 是什么/快速上手/使用说明 + 小结 + 附录 A/C(0.25.1 实测交付章无"配置与限制/故障排查"节)
+  const SKELETON_SCAN = ['本章导学', '一、这个功能是什么', '二、快速上手', '三、使用说明', '四、配置与限制', '五、故障排查', '本章小结', '附录 A', '附录 C'];
+  const SKELETON_MIN = ['本章导学', '一、这个功能是什么', '二、快速上手', '三、使用说明', '本章小结', '附录 A', '附录 C'];
+  for (const f of files) {
+    let c;
+    try { c = readFileSync(join(chaptersDirCk, f), 'utf8'); }
+    catch { checkErrors.push(`章节不可读:${f}`); continue; }
+    for (const key of ['chapter_id', 'title', 'part', 'status']) {
+      if (!fm(c, key)) checkErrors.push(`${f} 缺 frontmatter 字段 ${key}`);
+    }
+    const skeleton = /docsmap_init:\s*true/.test(c) ? SKELETON_SCAN : SKELETON_MIN;
+    const missing = skeleton.filter(s => !c.includes(s));
+    if (missing.length) checkErrors.push(`${f} 缺骨架节:${missing.join(', ')}`);
+    if (c.length < 1024) checkErrors.push(`${f} 过小(${c.length} 字节,疑似生成中断)`);
+    scanSecrets(c, `章节 ${f}`, checkErrors);
+  }
+  // 索引目录与实际章节双向比对:断链(索引声明但文件缺失)与漏列(文件存在但索引未收录)
+  if (existsSync(indexPathCk)) {
+    const indexText = readFileSync(indexPathCk, 'utf8');
+    scanSecrets(indexText, '索引文件', checkErrors);
+    const linked = new Set([...indexText.matchAll(/chapters\/(chapter-\d+[^)\s]*\.md)/g)].map(m => m[1]));
+    const actual = new Set(files);
+    for (const l of linked) if (!actual.has(l)) checkErrors.push(`索引断链:chapters/${l} 在索引中列出但文件不存在`);
+    for (const a of actual) if (!linked.has(a)) checkErrors.push(`索引漏列:chapters/${a} 文件存在但索引目录未收录`);
+  }
+  console.log('\n📊 docsmap --check 漂移检测结果:');
+  console.log(`  章节:${files.length} 个 · 索引:${existsSync(indexPathCk) ? '存在' : '缺失'}`);
+  if (checkErrors.length === 0) {
+    console.log('  ✅ 无漂移(索引一致、章节骨架完整、无敏感值)');
+    process.exit(0);
+  }
+  console.log(`  ❌ ${checkErrors.length} 处漂移:`);
+  for (const e of checkErrors) console.log(`  - ${e}`);
+  console.log('\n  处置:索引断链/漏列 → /ql-scan --update-index;章节损坏 → /ql-scan --force 重扫(人工块自动保留)');
+  process.exit(1);
+}
 
 // === 目标项目 package.json(技术栈/依赖/入口的唯一事实来源) ===
 let pkg = null;
@@ -827,22 +904,6 @@ ${notDetectedTable}
 `;
 }
 
-// === 密钥扫描(硬门控:命中即失败,绝不带密钥入库) ===
-const SECRET_PATTERNS = [
-  [/sk-[A-Za-z0-9]{20,}/, 'OpenAI 风格密钥'],
-  [/ghp_[A-Za-z0-9]{30,}/, 'GitHub PAT'],
-  [/github_pat_[A-Za-z0-9_]{20,}/, 'GitHub fine-grained PAT'],
-  [/AKIA[0-9A-Z]{16}/, 'AWS Access Key'],
-  [/-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----/, '私钥文件头'],
-  [/xox[baprs]-[A-Za-z0-9-]{10,}/, 'Slack token'],
-];
-function scanSecrets(text, where) {
-  for (const [re, label] of SECRET_PATTERNS) {
-    const hit = text.match(re);
-    if (hit) err(`密钥扫描:${where} 命中 ${label}(\`${String(hit[0]).slice(0, 12)}…\`)——请检查扫描来源并移除,文档不得包含敏感值`);
-  }
-}
-
 // === 渲染 & 写章节(重扫时保留人工撰写的 manual 块) ===
 if (!UPDATE_INDEX_ONLY) {
   if (FORCE && existingBySlug && existsSync(CHAPTER_FILE)) {
@@ -1134,7 +1195,7 @@ ${tocText || '(暂无章节)'}
 <summary>生成方式、版本、新鲜度与严谨性约定(点开展开)</summary>
 
 - **生成:** 器灵工作流 v${QL_VERSION};\`/ql-scan\`(第一章)+ \`/ql-doc\`(交付后逐章追加)共同维护,本页**不要手改**。
-- **章节结构:** 本章导学 → 正文五章(是什么/快速上手/使用说明/配置与限制/故障排查)→ 本章小结/下一章 → 附录三章(交付留档/章节对比/数据来源与验证);篇由各章 frontmatter \`part\` 声明。
+- **章节结构:** 起步章(/ql-scan)= 导学 → 正文五章(是什么/快速上手/使用说明/配置与限制/故障排查)→ 小结/下一章 → 附录三章;交付章(/ql-doc,功能章制)= 导学 → 是什么/快速上手/使用说明/工作原理/设计取舍/实战案例 → 小结/掌握自检/下一章 → 附录三章;篇由各章 frontmatter \`part\` 声明。
 - **人工撰写:** 章节内 \`<!-- manual:ID -->\` 块可人工撰写润色,重新生成时自动保留。
 - **项目元信息:** 项目名 ${PROJECT_NAME} · 版本 ${pkgVersion} · 总章节数 ${chapterMetas.length} · 包管理器 ${PKG_MANAGER} · 文档基线 commit ${newestScan && newestScan.commit ? newestScan.commit.slice(0, 8) + '(第一章)' : '(未打点)'}
 - **新鲜度自查:** \`git log --oneline <基线>..HEAD\` 条目较多说明代码已演进、文档可能过期;项目结构大改后运行 \`/ql-scan --force\` 重扫。

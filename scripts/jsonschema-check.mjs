@@ -41,6 +41,9 @@ function check(node, value, path = '$') {
   } else if (node.type === 'integer' || node.type === 'number') {
     if (typeof value !== 'number') {
       errors.push({ path, message: `expected ${node.type}, got ${typeof value}` });
+    } else if (node.type === 'integer' && !Number.isInteger(value)) {
+      // 0.25.1 bugfix:此前只判 typeof number,2.5 这类浮点会被当作 integer 放行
+      errors.push({ path, message: `expected integer, got float ${value}` });
     } else {
       if (node.minimum !== undefined && value < node.minimum) {
         errors.push({ path, message: `value ${value} < minimum ${node.minimum}` });

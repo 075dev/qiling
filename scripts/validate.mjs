@@ -162,7 +162,9 @@ for (const t of requiredTemplates) {
 
 // 8. 检查子智能体引用一致性(同时覆盖连字符与下划线变体)
 for (const wf of workflowFiles) {
-  const content = readFileSync(join(ROOT, 'workflows', wf), 'utf8');
+  let content;
+  try { content = readFileSync(join(ROOT, 'workflows', wf), 'utf8'); }
+  catch { errors.push(`工作流文件不可读: workflows/${wf}`); continue; } // 0.25.1:不可读走错误清单而非未捕获异常栈
   // 匹配 ql-<kebab> 与 ql_<snake> 两种命名
   const referenced = content.match(/subagent_type="(ql[-_][a-z_-]+)"/g) || [];
   for (const ref of referenced) {
@@ -244,7 +246,9 @@ if (capability?.runtime?.artifactLayout) {
 
 // 9c. commands 的 requires 反向依赖:方案不应依赖构建
 for (const cmd of commandFiles) {
-  const content = readFileSync(join(ROOT, 'commands', cmd), 'utf8');
+  let content;
+  try { content = readFileSync(join(ROOT, 'commands', cmd), 'utf8'); }
+  catch { errors.push(`命令文件不可读: commands/${cmd}`); continue; } // 0.25.1:不可读走错误清单而非未捕获异常栈
   const requiresMatch = content.match(/requires:\s*\[([^\]]+)\]/);
   if (requiresMatch) {
     const requires = requiresMatch[1].split(',').map(s => s.trim());

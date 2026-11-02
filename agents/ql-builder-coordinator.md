@@ -270,6 +270,8 @@ ls .git/ql/worktrees/ 2>/dev/null     # 应无残留目录
 git branch --list "ql/wave-*"         # 应无残留分支
 ```
 
+**波次间绿基线门(下一波派发前必过,0.25.1 起):** 每个波次合并完成后、下一波次派发前,从项目实际目录跑一轮**存量验证**——package.json scripts 中存在的 test / typecheck / lint(存在即必须跑,同宪法 C5 探测口径)。这是安全网:红灯 = 本波次合并引入了回归,**禁止派发下一波次**——续接原 worker 修复(修复优先)或拆最小修复任务,重新合并后重跑至绿才放行;无 package.json 或无相关 scripts 的项目记 `N/A(无验证脚本)` 放行。结果以一行 `baseline: PASS|FAIL|N/A` 记入进度台账,并写进阶段报告的波次统计——把"绿基线"变成波次之间的门,而不是只在构建轮末尾才暴露回归。
+
 **进度台账(progress ledger):** 每合并完一个 worker,向 `.qiling/planning/build/progress.md` 追加一行。每条任务带**可机器验证的验收标准**和一个**三态结果**——`PASS | FAIL | NOT_RUN`,完成 = 置 PASS,不写自由文本:
 
 ```

@@ -33,6 +33,10 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
+
+// 版本号单一来源:package.json(禁止硬编码,与 docsmap 同纪律)
+let QL_VERSION = '0.0.0';
+try { QL_VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version; } catch { /* 缺失时暴露为 0.0.0 */ }
 const OUT = join(ROOT, '.tmp', 'chapter-render');
 
 const errors = [];
@@ -253,8 +257,8 @@ title: "演示项目"
 part: "第一篇 · 演示功能"
 phase: 1
 generated_at: "2026-08-28T15:39:02Z"
-generated_by: "器灵工作流 v0.18.0"
-ql_version: "0.18.0"
+generated_by: "器灵工作流 v${QL_VERSION}"
+ql_version: "${QL_VERSION}"
 git_commit: "demo0000"
 pr_url: "https://github.com/075dev/qiling/pull/1"
 status: "shipped"
@@ -463,7 +467,7 @@ const indexContent = `# 演示项目 · 项目书
 <details>
 <summary>生成方式、版本与严谨性约定(点开展开)</summary>
 
-- **生成:** 器灵工作流 v0.18.0;章节 = 本章导学 → 正文五章 → 本章小结/下一章 → 附录三章;篇由 frontmatter \`part\` 声明;测试覆盖率 ${testCoverage}%(${testCases} 用例)。
+- **生成:** 器灵工作流 v${QL_VERSION};章节 = 本章导学 → 正文五章 → 本章小结/下一章 → 附录三章;篇由 frontmatter \`part\` 声明;测试覆盖率 ${testCoverage}%(${testCases} 用例)。
 
 </details>
 `;

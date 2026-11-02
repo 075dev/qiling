@@ -57,6 +57,7 @@ test -f .qiling/planning/build/skeleton-report.md || {
    b. 并行派发 ql-builder-worker(任务描述含"替换 mock 为真实实现")
    c. 合并 worker 分支到当前分支
    d. 运行填充后的连通性验证
+   d2. **绿基线门**:跑存量验证(package.json 的 test/typecheck/lint 存在即跑)——红灯禁止派下一波,续接原 worker 修复至绿;无验证脚本记 N/A(见协调器定义步骤 6,0.25.1 起)
    e. 失败则暂停
 5. 写 fill-report.md
 

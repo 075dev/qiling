@@ -125,6 +125,7 @@ THRESHOLD=$(grep -o '"inline_threshold": *[0-9]*' .qiling/planning/config.json |
    b. 并行派发 ql-builder-worker(任务卡含 Files 边界 + Interfaces + 上一波次备注)
    c. 合并 worker 分支到当前分支,追加 progress.md 台账
    d. 验证连通性(curl 所有端点 + 触发事件)
+   d2. **绿基线门**:跑存量验证(package.json 的 test/typecheck/lint 存在即跑)——红灯禁止派下一波,续接原 worker 修复至绿;无验证脚本记 N/A(见协调器定义步骤 6,0.25.1 起)
    e. 失败则暂停并报告
 6. 写 skeleton-report.md
 

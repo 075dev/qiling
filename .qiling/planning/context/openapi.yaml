@@ -1,0 +1,860 @@
+# ============================================================
+# 器灵 Zcode 工作流插件 —— 全量 spec-as-is 契约
+#
+# 性质:棕地对齐(2026-09-20 讨论冻结)。契约忠实描述 v0.16.0 存量
+# 能力,不引入任何新行为;构建阶段禁止将存量实现 mock 化/重写(见
+# decisions.md D4)。
+#
+# 非 HTTP 项目,契约字段按转译表理解(workflows/design.md 步骤 3):
+#   servers   → 插件宿主与入口(zcode-plugin://qiling)
+#   paths     → 能力标识(/commands/<名> = 用户命令;/scripts/<名> = npm script;
+#               /mcp-tools/<名> = MCP 工具,0.22.0 起)
+#   动词       → 操作语义(ql-next 只读 = GET;其余执行/变更 = POST)
+#   responses → 200 = 正常产出(工件文件 + 提示文本);4xx/5xx = 错误码
+#               与展示通道(命令提示警示块 / 脚本非零退出码)
+#   认证/分页/速率限制 → 不适用,省略
+#
+# Clarifications(本轮讨论 Q→A,YYYY-MM-DD):
+#   - Q: 本次设计目标?→ A: 全量 spec-as-is 契约,不改动任何实现(2026-09-20)
+#   - Q: 契约覆盖面?→ A: 命令 + npm 脚本两层;agent 角色不进 paths,只在时序图体现(2026-09-20)
+#   - Q: 旧别名命令怎么处理?→ A: 收录并标 deprecated,指向新命令(2026-09-20)
+#   - Q: 2026-10-10 add-001 增量?→ A: 新增 /commands/ql-replace(功能替换);
+#     补录漂移:migrate:test / build:ui / verify:ui 三脚本与 ql_design_panel /
+#     ql_panel_data 两 MCP 工具(0.22.0 在流程外实施,未走契约门)(2026-10-10)
+#   - Q: 2026-10-11 add-002 增量?→ A: 新增 /mcp-tools/ql_docs_panel(文档面板)
+#     与 /mcp-tools/ql_docs_data:把 .qiling/docs/ 文档树(.qiling/docs/README.md
+#     索引 + chapters/*.md 章节)渲染为可视化文档面板,设计语言参考
+#     Starlight/Scalar/docsify(决策 D10);markdown 源文件不动,可视化增值全在面板层
+#   - 构建对齐修正(spec-as-is:契约失真回修契约,存量为准;2026-09-20):
+#     ① /commands/ql-scan 参数面:实际路径 = --force(workflows/scan.md:81,85 + docsmap 引擎);
+#        frontmatter argument-hint 声明的 --path/--refresh/--merge 正文未消费(存量不一致,见报告 gaps)
+#     ② StateStatus 枚举 skeleton → skeleton_complete(workflows 实写值为准)
+#     ③ /scripts/docsmap 删 --oneline(不存在,勘察 grep 误抓文档正文的 git log --oneline)
+#     ④ /scripts/migrate 删 --force(不存在,命中为提示文本"/ql-scan --force")
+#     ⑤ 参数形态标注:docsmap --force/--update-index 与 migrate --dry-run/--check/--self-test
+#        为无值 flag,其余带值(以两脚本解析逻辑为准)
+#     ⑥ docsmap --out 语义 = 单章节文件写出路径覆盖;索引固定写 <root>/.qiling/docs/README.md(源码 398/605)
+#     ⑦ StateStatus 补 verification_failed,九值齐(评审 round 1 发现:build-fill.md:142 实写值,
+#        勘察 grep 字符类漏下划线值)
+#   - Q: 2026-10-11 add-003 增量?→ A: 新增 /commands/ql-init(AGENTS.md 全局管控生成)
+#     与 /scripts/agents(确定性渲染器):从工件(宪法/契约/STATE/章节索引/package.json)
+#     提取渲染 ql:managed 管理块合并进项目根 AGENTS.md,块外(手写区)永不触碰;
+#     参考项目调研结论见 decisions.md D11(2026-10-11)
+#   - Q: 2026-10-11 add-003 评审修订?→ A: 管理块不含生成日期(日期进 --check 字节比对
+#     会让漂移门跨日永久误报、幂等跨日失效,两者互斥;生成时间走脚本 stdout 报告,
+#     评审 C-2);/commands/ql-init 补 --check 参数、删 409(未初始化非阻断门,
+#     照常生成 + 未检出指引);/scripts/agents 描述补触发表自检与标记损坏的退出码 2;
+#     AgentsSummary 补 dry_run 字段
+# ============================================================
+
+openapi: 3.1.0
+info:
+  title: 器灵 Zcode 工作流插件(qiling)
+  version: 0.19.0
+  description: |
+    非 HTTP 项目,契约字段按转译表理解(workflows/design.md 步骤 3)。
+
+    器灵是面向 Zcode 的讨论驱动开发插件:三步循环(ql-design 定方案 →
+    ql-build 写代码 → ql-deliver 交付)+ 三条旁路(ql-fix 修 Bug、
+    ql-add 加功能、ql-replace 功能替换)+ 维护面(ql-scan 文档树、ql-doc 章节留档、ql-next
+    位置推导、ql-update 升级迁移)。
+
+    调用方:使用 Zcode 的开发者,通过 `/ql-*` 斜杠命令触发;插件维护者
+    另经 npm scripts 调用工具面。本契约为 spec-as-is 全量对齐:paths 与
+    存量 commands/、package.json scripts 一一对应,不改行为。
+  contact:
+    name: 075dev
+
+servers:
+  - url: zcode-plugin://qiling
+    description: Zcode 插件宿主(.zcode-plugin/plugin.json 为入口,marketplace 安装)
+
+tags:
+  - name: commands
+    description: 现行用户命令(10 个,/ql-* 斜杠命令,主线三步 + 旁路 + 维护)
+  - name: legacy-aliases
+    description: 旧别名命令(0.6 及更早名称,仅输出改名提示并指向新命令,deprecated)
+  - name: scripts
+    description: 开发者工具面(npm scripts,插件维护者使用,均要求退出码 0)
+  - name: mcp-tools
+    description: MCP 工具面(插件自带 qiling-ui 服务,0.22.0 起随 UI Plugin 提供;模型与面板页面可调用。0.24.0 起含文档面板 docs surface)
+
+paths:
+  # ---------- 主线三步 ----------
+  /commands/ql-design:
+    post:
+      tags: [commands]
+      summary: 讨论定方案——对话产出 OpenAPI 契约 + Mermaid 事件流程图
+      description: |
+        执行 workflows/design.md:勘察仓库(项目形态判定)→ AskUserQuestion
+        分主题引导 → 产出 .planning/context/{openapi.yaml, event-flow.md,
+        decisions.md} → 冻结门量化歧义度后更新 STATE。
+      parameters:
+        - name: auto
+          in: query
+          description: 自动模式(跳过逐题确认,走推荐项)
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: 契约冻结,STATE.status → discussed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommandResult' }
+        '409': { $ref: '#/components/responses/AmbiguityNotFrozen' }
+
+  /commands/ql-build:
+    post:
+      tags: [commands]
+      summary: 波次并行构建——骨架 + 填充 + 验证 + 独立评审
+      description: |
+        执行 workflows/build-skeleton.md 与 build-fill.md:主会话派发
+        ql-builder-coordinator → 协调器派发 ql-builder-worker 并行实现 →
+        验证 → ql-reviewer 独立评审。棕地基线下 = 存量不回归 + 契约缺口补齐。
+      parameters:
+        - name: skeleton-only
+          in: query
+          description: 只跑骨架阶段(Walking Skeleton)
+          schema: { type: boolean, default: false }
+        - name: fill-only
+          in: query
+          description: 只跑填充阶段(骨架已存在时)
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: 构建完成,STATE.status → reviewed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommandResult' }
+        '503': { $ref: '#/components/responses/DispatchChannelUnavailable' }
+        '500': { $ref: '#/components/responses/VerifyFailed' }
+
+  /commands/ql-deliver:
+    post:
+      tags: [commands]
+      summary: 交付——提交 PR、归档构建产物、推进下一阶段
+      description: |
+        执行 workflows/deliver.md:验证通过 + 评审 approved 双门前置,
+        脏工作树阻断;关闭当轮讨论→构建→交付循环,STATE.status → shipped。
+      responses:
+        '200':
+          description: 交付完成
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommandResult' }
+        '409': { $ref: '#/components/responses/BlockedByGate' }
+
+  # ---------- 旁路 ----------
+  /commands/ql-add:
+    post:
+      tags: [commands]
+      summary: 加功能——定位章节位置,补契约,增量构建,同步文档
+      description: |
+        执行 workflows/add.md:在既有章节体系中定位落点(可指定或自动
+        判断),openapi.yaml 就地增补,增量构建仅覆盖新增端点,章节文档同步。
+      parameters:
+        - name: feature
+          in: query
+          required: true
+          description: 功能描述(自然语言)
+          schema: { type: string }
+        - name: at
+          in: query
+          description: 指定落点(章节 | 资源名);缺省自动判断
+          schema: { type: string }
+      responses:
+        '200':
+          description: 功能落位,契约与文档已增量更新
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommandResult' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /commands/ql-fix:
+    post:
+      tags: [commands]
+      summary: 修 Bug——复现→根因→最小修复→回归测试
+      description: |
+        执行 workflows/fix.md:先固化为失败测试,未出根因结论禁止改代码;
+        连续失败自动升级为设计层讨论。不推进章节阶段。
+      parameters:
+        - name: bug
+          in: query
+          required: true
+          description: Bug 描述或报错信息
+          schema: { type: string }
+        - name: no-review
+          in: query
+          description: 跳过独立评审
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: 根因修复,回归测试通过
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommandResult' }
+        '500': { $ref: '#/components/responses/VerifyFailed' }
+
+  /commands/ql-replace:
+    post:
+      tags: [commands]
+      summary: 功能替换——新实现置换既有功能,契约同步处置旧端点
+      description: |
+        执行 workflows/replace.md:按契约/章节/调用方证据定位待替换功能,
+        讨论冻结新行为与替换策略(默认旧端点标 deprecated 过渡;立即移除须
+        用户显式确认,破坏性变更契约 major +1),增量构建覆盖新端点与旧端点
+        处置,全量回归 + 独立评审防"旧痕迹残留",章节正文更新为最新态。
+      parameters:
+        - name: feature
+          in: query
+          required: true
+          description: 替换描述(替换哪个功能 + 新行为)
+          schema: { type: string }
+        - name: at
+          in: query
+          description: 指定落点(章节 | 资源名);缺省自动判断
+          schema: { type: string }
+        - name: strategy
+          in: query
+          description: 替换策略(deprecated = 过渡并存,缺省;remove = 立即移除旧端点,破坏性)
+          schema: { type: string, enum: [deprecated, remove] }
+      responses:
+        '200':
+          description: 替换完成,契约/章节/调用方引用已同步
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommandResult' }
+        '404':
+          description: 待替换功能在契约与章节中均无法定位(NOT_FOUND)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 新行为歧义度超冻结门,回讨论(AMBIGUITY_NOT_FROZEN)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  # ---------- 维护面 ----------
+  /commands/ql-doc:
+    post:
+      tags: [commands]
+      summary: 章节留档生成——产出 .qiling/docs/ 章节文档与索引
+      description: |
+        执行 workflows/doc.md:基于 openapi.yaml + 构建报告渲染章节文档
+        (API 文档 + 开发流程留档)与索引;--regenerate-all 全量重建。
+      parameters:
+        - name: preview
+          in: query
+          description: 预览模式,不写盘
+          schema: { type: boolean, default: false }
+        - name: regenerate-all
+          in: query
+          description: 全量重建(含未变更章节)
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: 章节文档与索引已产出
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommandResult' }
+
+  /commands/ql-scan:
+    post:
+      tags: [commands]
+      summary: 文档树生成——阅读项目结构,产出 .qiling/docs/ 文档树
+      description: |
+        执行 workflows/scan.md:结构与惯例提取(含 VSCode 事件、命令/工具
+        注册、--patterns 自定义提取器),产出与章节留档同格式的文档树;
+        --force 重扫覆盖(章节 ID 不变,基线 commit 更新,透传 docsmap)。
+        注意存量不一致:frontmatter argument-hint 声明 [--path][--refresh][--merge]
+        但工作流正文未消费,实际路径 = --force(见 workflows/scan.md:81,85)。
+      parameters:
+        - name: force
+          in: query
+          description: 重扫覆盖(忽略"同 slug 重复章节"保护)
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: 文档树已产出/刷新
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommandResult' }
+
+  /commands/ql-next:
+    get:
+      tags: [commands]
+      summary: 下一步提示——从磁盘产物与 git 事实推导当前位置
+      description: |
+        执行 workflows/next.md:17 行决策表 → 一条主推荐下一步命令。
+        只读零副作用,不自动执行。
+      responses:
+        '200':
+          description: 位置判定 + 主推荐命令
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommandResult' }
+
+  /commands/ql-update:
+    post:
+      tags: [commands]
+      summary: 升级迁移——把项目工件迁移到当前插件版本格式
+      description: |
+        执行 workflows/update.md:确定性迁移走 scripts/migrate.mjs(先
+        dry-run、备份 .planning-backups/、幂等);契约与决策永不触碰;
+        残缺 .planning/ 显式警示不静默通过。
+      responses:
+        '200':
+          description: 迁移完成或"无需迁移" + 警示块(若有)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommandResult' }
+        '409': { $ref: '#/components/responses/BlockedByGate' }
+
+  /commands/ql-init:
+    post:
+      tags: [commands]
+      summary: AGENTS.md 全局管控生成——把器灵工作流纪律注入宿主会话上下文
+      description: |
+        执行 workflows/init.md:确定性渲染走 scripts/agents.mjs(管理块
+        <!-- ql:managed:start/end --> 之间,幂等可重复,块内不含生成日期——
+        日期与 --check 字节比对互斥,评审 C-2);手写区(管理块外)永不触碰;
+        AI 层仅在首次生成时分析项目补一段概述(写入手写区),已有则保留。
+        管控块含:按场景选命令触发表、宪法铁律速览、契约与决策纪律、
+        STATE 当前位置快照、npm scripts 清单。产出后宿主每轮会话自动注入
+        AGENTS.md,未敲 /ql- 命令的会话也按场景路由命令。项目未初始化器灵
+        (.qiling/planning/ 缺失)不是阻断门:照常生成,管控块各节显示
+        "未检出 + 指引",报告中说明。
+      parameters:
+        - name: check
+          in: query
+          description: 只做漂移检测(重渲染与磁盘比对,漂移时报告并建议重跑),不修改任何文件
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: 生成/同步完成或漂移报告(报告:管理块行数、手写区保留、下一步)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommandResult' }
+
+  # ---------- 旧别名(deprecated,仅输出改名提示) ----------
+  /commands/ql-discuss:
+    post:
+      deprecated: true
+      tags: [legacy-aliases]
+      summary: '[已更名] → /ql-design'
+      responses:
+        '200': { description: 输出改名提示,不执行任何操作 }
+  /commands/ql-chapter:
+    post:
+      deprecated: true
+      tags: [legacy-aliases]
+      summary: '[已更名] → /ql-doc'
+      responses:
+        '200': { description: 输出改名提示,不执行任何操作 }
+  /commands/ql-docsmap:
+    post:
+      deprecated: true
+      tags: [legacy-aliases]
+      summary: '[已更名] → /ql-scan'
+      responses:
+        '200': { description: 输出改名提示,不执行任何操作 }
+  /commands/ql-ship:
+    post:
+      deprecated: true
+      tags: [legacy-aliases]
+      summary: '[已更名] → /ql-deliver'
+      responses:
+        '200': { description: 输出改名提示,不执行任何操作 }
+
+  # ---------- 开发者工具面(npm scripts) ----------
+  /scripts/validate:
+    post:
+      tags: [scripts]
+      summary: 插件包完整性校验(package.json / capability.json / 目录对应 / 引用一致)
+      description: |
+        node scripts/validate.mjs —— 校验九项:package.json、capability.json、
+        plugin.json 合法;commands/ 与 skills/ 对应;workflows/ 存在;agents/
+        与 templates/ 存在;子智能体引用一致;并行配置存在。退出码非 0 = 失败。
+      responses:
+        '200':
+          description: 全部校验通过(退出码 0)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScriptResult' }
+        '500': { $ref: '#/components/responses/VerifyFailed' }
+
+  /scripts/verify-flow:
+    post:
+      tags: [scripts]
+      summary: 流程模拟验证——隔离目录中模拟完整三步循环
+      description: |
+        npm run verify:flow(node scripts/flow-verify.mjs)——模拟
+        ql-design → ql-build → ql-deliver:检查输入文件存在、工作流门控
+        可执行、产出路径可写;不实际派发 Agent。
+      responses:
+        '200':
+          description: 模拟循环全部检查通过(退出码 0)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScriptResult' }
+        '500': { $ref: '#/components/responses/VerifyFailed' }
+
+  /scripts/docsmap:
+    post:
+      tags: [scripts]
+      summary: 文档树提取器(命令行直调形态,/ql-scan 的引擎)
+      description: |
+        node scripts/docsmap.mjs —— 结构与惯例提取,产出章节文档 + 共享索引
+        .qiling/docs/README.md;root 缺省 = 插件仓库自身(兼容旧用法),
+        --root 指向目标项目;支持 --patterns 自定义提取器(JSON 配置
+        项目特有注册风格)。
+      parameters:
+        - name: root
+          in: query
+          description: 目标项目根目录
+          schema: { type: string }
+        - name: out
+          in: query
+          description: 单章节文件的写出路径覆盖(带值;缺省写 <root>/.qiling/docs/chapters/;索引始终写 <root>/.qiling/docs/README.md)
+          schema: { type: string }
+        - name: project-name
+          in: query
+          description: 项目名(frontmatter 元数据)
+          schema: { type: string }
+        - name: scan-path
+          in: query
+          description: 限定扫描子路径
+          schema: { type: string }
+        - name: force
+          in: query
+          description: 忽略版本锚点强制重扫
+          schema: { type: boolean, default: false }
+        - name: update-index
+          in: query
+          description: 只刷新索引(无值 flag)
+          schema: { type: boolean, default: false }
+        - name: chapter-id
+          in: query
+          description: 指定章节 ID(带值)
+          schema: { type: string }
+        - name: patterns
+          in: query
+          description: 自定义提取器 JSON 配置路径(带值)
+          schema: { type: string }
+      responses:
+        '200':
+          description: 文档树产出(退出码 0)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScriptResult' }
+        '500': { $ref: '#/components/responses/VerifyFailed' }
+
+  /scripts/migrate:
+    post:
+      tags: [scripts]
+      summary: 工件迁移引擎(/ql-update 的确定性内核)
+      description: |
+        node scripts/migrate.mjs —— .planning/ 工件格式迁移;核心工件
+        完整性检查(缺 STATE.md / config.json 显式警示);契约与决策永不
+        触碰;--self-test 内置 17 项断言自测。
+      parameters:
+        - name: dry-run
+          in: query
+          description: 只列出将发生的变更,不写盘(无值 flag)
+          schema: { type: boolean, default: false }
+        - name: check
+          in: query
+          description: 只检查是否需要迁移(无值 flag)
+          schema: { type: boolean, default: false }
+        - name: project
+          in: query
+          description: 目标项目根,带值(缺省当前目录)
+          schema: { type: string }
+        - name: self-test
+          in: query
+          description: 运行内置自测,17 项断言(无值 flag)
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: 迁移完成 / 无需迁移 / 自测全绿(退出码 0)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScriptResult' }
+        '409': { $ref: '#/components/responses/BlockedByGate' }
+
+  /scripts/chapter-render:
+    post:
+      tags: [scripts]
+      summary: 章节渲染器(/ql-doc 的引擎,基于模板渲染章节文档)
+      description: npm run chapter:render(node scripts/chapter-render.mjs)
+      responses:
+        '200':
+          description: 章节渲染完成(退出码 0)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScriptResult' }
+        '500': { $ref: '#/components/responses/VerifyFailed' }
+
+  /scripts/verify-schema:
+    post:
+      tags: [scripts]
+      summary: JSON Schema 校验(config.json 对 config-schema.json)
+      description: |
+        npm run verify:schema(node scripts/jsonschema-check.mjs
+        templates/config-schema.json templates/config.json)
+      responses:
+        '200':
+          description: schema 校验通过(退出码 0)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScriptResult' }
+        '500': { $ref: '#/components/responses/VerifyFailed' }
+
+  /scripts/rename:
+    post:
+      tags: [scripts]
+      summary: 历史遗留替换(zgsd → ql 残留标记清理,一次性工具)
+      description: node scripts/rename.mjs —— 只做名称替换,不做结构调整。
+      responses:
+        '200':
+          description: 替换完成(退出码 0)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScriptResult' }
+
+  /scripts/agents:
+    post:
+      tags: [scripts]
+      summary: AGENTS.md 管控块确定性渲染器(提取工件 → 渲染管理块 → 合并落盘)
+      description: |
+        node scripts/agents.mjs [--root <dir>] [--check] [--dry-run]
+        [--out <file>] [--self-test] —— 从宪法/契约/STATE/章节索引/
+        目标 package.json 提取事实,渲染 ql:managed 管理块,合并进
+        <root>/AGENTS.md;管理块外内容原样保留;幂等(内容未变不落盘,
+        管理块不含生成日期,跨日不误报——评审 C-2);落盘前触发表自检
+        (与插件 commands/ 双向一致,失败退出码 2 且不落盘);管理块标记
+        损坏(start 无配对 end)退出码 2 显式报错不代改。
+        --check = 漂移检测(重渲染与磁盘比对,漂移退出码 1);
+        --dry-run = 预览不落盘;--self-test = 临时目录端到端自测。
+      responses:
+        '200':
+          description: 渲染/同步完成(--check 时 = 无漂移)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentsSummary' }
+        '422': { $ref: '#/components/responses/VerifyFailed' }
+
+  # ---------- 漂移补录(0.22.0 流程外实施,add-001 补齐;2026-10-10) ----------
+  /scripts/migrate-test:
+    post:
+      tags: [scripts]
+      summary: 迁移引擎自测(migrate.mjs --self-test)
+      description: node scripts/migrate.mjs --self-test —— 迁移规则断言自测,不触碰真实工件。
+      responses:
+        '200':
+          description: 断言全部通过(退出码 0)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScriptResult' }
+
+  /scripts/build-ui:
+    post:
+      tags: [scripts]
+      summary: 面板组装(ui 单文件构建,build-panel.mjs)
+      description: node scripts/build-panel.mjs —— 模板 + CSS/JS/mermaid 内联组装 ui/panel.html。
+      responses:
+        '200':
+          description: 面板产物已生成(退出码 0)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScriptResult' }
+
+  /scripts/verify-ui:
+    post:
+      tags: [scripts]
+      summary: UI 面板冒烟(ui-smoke.mjs,真起服务端走 MCP 握手→工具→资源 20 项断言)
+      description: node scripts/ui-smoke.mjs —— MCP 服务端到端冒烟。
+      responses:
+        '200':
+          description: 断言全部通过(退出码 0)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScriptResult' }
+
+  # ---------- MCP 工具面(qiling-ui 服务,0.22.0 起) ----------
+  /mcp-tools/ql_design_panel:
+    post:
+      tags: [mcp-tools]
+      summary: 打开契约/流程图交互面板(可视化 ql-design 产出)
+      description: |
+        qiling-ui MCP 服务工具(_meta.ui.surface = design 触发面板):
+        读取工作区 .qiling/planning/ 下 openapi.yaml 与 event-flow.md 现算面板数据,
+        返回概要(端点数/流程图数/项目状态)。触发时机:ql-design 冻结或修订后展示、
+        用户要求查看契约/流程图、ql-add 修订后复核。
+      responses:
+        '200':
+          description: 面板已打开,structuredContent 携带概要
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PanelSummary' }
+
+  /mcp-tools/ql_panel_data:
+    get:
+      tags: [mcp-tools]
+      summary: 读取契约/流程图面板数据(结构化 JSON,只读)
+      description: |
+        qiling-ui MCP 服务工具(visibility [model, app]):返回契约端点/组件
+        schema/流程图代码/项目状态。资源读取 ql://panel/data.json(8MiB 上限)优先,
+        本工具结果受 64KiB structuredContent 限制,兜底使用。
+      responses:
+        '200':
+          description: 面板数据 JSON(完整结构见 mcp/server.mjs buildPanelData)
+          content:
+            application/json:
+              schema: { type: object, description: 面板数据(workspace/contract/flow/state/errors) }
+
+  /mcp-tools/ql_docs_panel:
+    post:
+      tags: [mcp-tools]
+      summary: 打开可视化文档面板(渲染 .qiling/docs/ 文档树,0.24.0 起)
+      description: |
+        qiling-ui MCP 服务工具(_meta.ui.surface = docs 触发面板):读取工作区
+        .qiling/docs/ 下 README.md 索引与 chapters/*.md 章节现算文档数据,
+        返回概要(章节数/篇目/项目名)。面板为三栏布局(左侧篇目章节树、中部
+        markdown 正文渲染、右侧本页目录),mermaid 代码块直接渲染,跟随宿主
+        明暗主题。适用时机:/ql-doc 或 /ql-scan 产出/更新文档树后向用户展示;
+        用户要求阅读项目书/章节文档;ql-add 章节同步后复核。
+      responses:
+        '200':
+          description: 面板已打开,structuredContent 携带概要
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocsSummary' }
+
+  /mcp-tools/ql_docs_data:
+    get:
+      tags: [mcp-tools]
+      summary: 读取可视化文档面板数据(结构化 JSON,只读)
+      description: |
+        qiling-ui MCP 服务工具(visibility [model, app]):返回文档树数据
+        (索引前言/篇目章节树/各章 frontmatter 与正文 markdown/参考汇总)。
+        资源读取 ql://docs/data.json(8MiB 上限)优先,本工具结果受 64KiB
+        structuredContent 限制,兜底使用。
+      responses:
+        '200':
+          description: 文档数据 JSON(完整结构见 mcp/server.mjs buildDocsData)
+          content:
+            application/json:
+              schema: { type: object, description: 文档数据(workspace/index/chapters/errors) }
+
+# ============================================================
+# 数据模型:.planning/ 工件族与 .qiling/docs/ 文档树
+# ============================================================
+components:
+  schemas:
+    CommandResult:
+      type: object
+      description: 命令执行的统一产出(展示通道 = 会话提示文本)
+      required: [summary, next_hint]
+      properties:
+        summary: { type: string, description: 本轮执行摘要 }
+        artifacts:
+          type: array
+          description: 产出/更新的工件路径
+          items: { type: string }
+        next_hint: { type: string, description: 下一步命令建议 }
+
+    ScriptResult:
+      type: object
+      description: npm 脚本执行的统一产出(展示通道 = stdout/stderr + 退出码)
+      required: [exit_code]
+      properties:
+        exit_code: { type: integer, description: 0 = 成功 }
+        checks_passed: { type: array, items: { type: string } }
+        checks_failed: { type: array, items: { type: string } }
+        warnings: { type: array, items: { type: string } }
+
+    PanelSummary:
+      type: object
+      description: ql_design_panel 返回的契约面板概要
+      required: [workspace, endpoints, diagrams, dataUri]
+      properties:
+        workspace: { type: string, description: 工作区根目录 }
+        title: { type: string, description: 契约标题,未找到契约时为 null }
+        contractVersion: { type: string, description: 契约 info.version,未找到契约时为 null }
+        endpoints: { type: integer, description: 契约端点数 }
+        diagrams: { type: integer, description: 流程图数量 }
+        status: { type: string, description: STATE.md 阶段状态,九值,未找到为 null }
+        currentPhase: { type: string, description: STATE.md 当前阶段 }
+        dataUri: { type: string, const: 'ql://panel/data.json', description: 面板数据资源 URI }
+        errors: { type: array, items: { type: string }, description: 解析警告 }
+
+    DocsSummary:
+      type: object
+      description: ql_docs_panel 返回的文档面板概要
+      required: [workspace, chapters, dataUri]
+      properties:
+        workspace: { type: string, description: 工作区根目录 }
+        project: { type: string, description: 项目名(索引 frontmatter/标题行),未找到为 null }
+        chapters: { type: integer, description: 章节数(chapters/*.md 文件数) }
+        parts: { type: integer, description: 篇目数(章节 frontmatter part 去重) }
+        mermaidBlocks: { type: integer, description: 全部章节中 mermaid 代码块总数 }
+        dataUri: { type: string, const: 'ql://docs/data.json', description: 文档数据资源 URI }
+        errors: { type: array, items: { type: string }, description: 解析警告 }
+
+    AgentsSummary:
+      type: object
+      description: /scripts/agents 的执行摘要(ql-init 命令报告与 --check 复用)
+      required: [output_path, handwritten_preserved]
+      properties:
+        managed_block:
+          type: object
+          description: 管控块渲染事实(全部从工件提取,缺件 = null + 未检出声明)
+          properties:
+            lines: { type: integer, description: 管理块行数(含 start/end 标记行) }
+            plugin_version: { type: string, description: 器灵版本(插件 package.json,单一来源) }
+            contract_version: { type: string, description: 契约 info.version,未找到契约时为 null }
+            endpoint_count: { type: integer, description: 契约端点数,未找到契约时为 null }
+            constitution_rules: { type: integer, description: 提取的宪法原则条数,未找到宪法时为 null }
+        handwritten_preserved: { type: boolean, description: 管理块外内容是否原样保留(重渲染/合并路径恒 true) }
+        drift: { type: boolean, description: --check 模式下重渲染与磁盘是否漂移;非 check 模式恒 false }
+        output_path: { type: string, description: AGENTS.md 路径(--dry-run 时为目标路径且未写盘) }
+        dry_run: { type: boolean, description: --dry-run 模式标记;非 dry-run 时省略 }
+
+    Error:
+      type: object
+      description: 错误的统一形态(命令 = 提示警示块;脚本 = 非零退出码 + stderr)
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [AMBIGUITY_NOT_FROZEN, DISPATCH_CHANNEL_UNAVAILABLE, VERIFY_FAILED, BLOCKED_BY_GATE, NOT_FOUND, INTERNAL]
+        message: { type: string }
+        channel: { type: string, description: 展示通道(提示文本 / stderr / 退出码) }
+
+    StateFile:
+      type: object
+      description: .planning/STATE.md 的 frontmatter(阶段状态单一事实源)
+      required: [ql_state_version, current_phase, status]
+      properties:
+        ql_state_version: { type: string, const: '1.0' }
+        ql_version: { type: string, description: 锚定的插件版本 }
+        current_phase: { type: integer }
+        status: { $ref: '#/components/schemas/StateStatus' }
+        api_endpoints_count: { type: integer }
+        event_messages_count: { type: integer }
+
+    StateStatus:
+      type: string
+      description: 阶段状态机(见 event-flow.md stateDiagram)
+      enum: [discussing, discussed, skeleton_complete, verified, verification_failed, reviewed, shipped, gaps, blocked]
+
+    PlanningConfig:
+      type: object
+      description: .planning/config.json(templates/config.json 为缺省值)
+      required: [mode, parallelization]
+      properties:
+        mode: { type: string, enum: [interactive, auto] }
+        discussion:
+          type: object
+          properties:
+            auto_mode: { type: boolean }
+            min_topics_covered: { type: integer, minimum: 1 }
+            require_openapi: { type: boolean }
+            require_event_flow: { type: boolean }
+            openapi_validation: { type: boolean }
+        build:
+          type: object
+          properties:
+            skeleton_first: { type: boolean }
+            atomic_commits: { type: boolean }
+            auto_verify: { type: boolean }
+            stop_on_verify_failure: { type: boolean }
+        parallelization:
+          type: object
+          properties:
+            enabled: { type: boolean }
+            max_concurrent: { type: integer, maximum: 10 }
+            isolation: { type: string, enum: [worktree] }
+            inline_threshold: { type: integer, description: 端点数 ≤ 此值时协调器内联实现,不派 worker }
+            auto_merge: { type: boolean }
+            fail_fast: { type: boolean }
+            fallback_to_sequential: { type: boolean }
+        ship:
+          type: object
+          properties:
+            auto_pr: { type: boolean }
+            require_verification_passed: { type: boolean }
+            block_on_dirty_tree: { type: boolean }
+        safety:
+          type: object
+          properties:
+            always_confirm_destructive: { type: boolean }
+            always_confirm_external_services: { type: boolean }
+        response_language: { type: string, default: zh-CN }
+
+    ContextArtifacts:
+      type: object
+      description: .planning/context/ 四工件(设计讨论的结论与论证)
+      properties:
+        openapi_yaml: { type: string, description: OpenAPI 3.1 契约(本文档) }
+        event_flow_md: { type: string, description: Mermaid 时序图 + 状态机 + 事件契约 }
+        decisions_md: { type: string, description: 决策轨迹(append-only 账本) }
+        constitution_md: { type: string, description: 项目宪法(可选) }
+
+    DocTree:
+      type: object
+      description: .qiling/docs/ 文档树(ql-scan / ql-doc 产出)
+      properties:
+        chapters:
+          type: array
+          items:
+            type: object
+            properties:
+              chapter_id: { type: string }
+              summary: { type: string }
+        index: { type: string, description: INDEX 索引文件 }
+
+    BuildReport:
+      type: object
+      description: .planning/build/ 构建报告与 progress 台账(worker 断点续跑依据)
+      properties:
+        waves:
+          type: array
+          items:
+            type: object
+            properties:
+              wave: { type: integer }
+              endpoints: { type: array, items: { type: string } }
+              status: { type: string }
+        shared_interfaces:
+          type: array
+          description: 共享依赖面分析的产出(≥2 任务消费的接口)
+          items: { type: string }
+
+  responses:
+    AmbiguityNotFrozen:
+      description: 冻结门歧义度 > 0.2,回讨论继续澄清(AMBIGUITY_NOT_FROZEN)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    DispatchChannelUnavailable:
+      description: 派发通道门控失败,协调器停止且不降级(DISPATCH_CHANNEL_UNAVAILABLE)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    VerifyFailed:
+      description: 验证/校验失败(VERIFY_FAILED;脚本对应非零退出码)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BlockedByGate:
+      description: 前置门未过(脏工作树 / 双门未过 / 迁移阻断)(BLOCKED_BY_GATE)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: 目标章节/资源不存在(NOT_FOUND)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
