@@ -45,12 +45,19 @@
 #     评审 C-2);/commands/ql-init 补 --check 参数、删 409(未初始化非阻断门,
 #     照常生成 + 未检出指引);/scripts/agents 描述补触发表自检与标记损坏的退出码 2;
 #     AgentsSummary 补 dry_run 字段
+#   - Q: 2026-12-01 replace-001 替换?→ A: /commands/ql-scan 与 /scripts/docsmap
+#     从"纯 Node.js/Web 静态正则扫描"替换为"两段式跨语言通用项目解析":
+#     阶段 A 由 AI 跨语言通读项目并拆解功能/模块/API(全带 file:line 证据)写入
+#     .qiling/scan/manifest.json;阶段 B 由 docsmap.mjs --manifest 做 Schema 校验、
+#     实盘证据行号校验、确定性渲染文档树与索引、密钥扫描及骨架门控。
+#     替换策略:deprecated(向后兼容,无 --manifest 且无默认 manifest.json 时退回旧静态扫描
+#     并输出弃用提示;--update-index / --check 保持完全兼容;见 decisions.md D12)
 # ============================================================
 
 openapi: 3.1.0
 info:
   title: 器灵 Zcode 工作流插件(qiling)
-  version: 0.19.0
+  version: 0.20.0
   description: |
     非 HTTP 项目,契约字段按转译表理解(workflows/design.md 步骤 3)。
 
@@ -261,17 +268,22 @@ paths:
   /commands/ql-scan:
     post:
       tags: [commands]
-      summary: 文档树生成——阅读项目结构,产出 .qiling/docs/ 文档树
+      summary: 通用项目解析与文档树生成——跨语言拆解功能/模块/API,产出 .qiling/docs/ 文档树
       description: |
-        执行 workflows/scan.md:结构与惯例提取(含 VSCode 事件、命令/工具
-        注册、--patterns 自定义提取器),产出与章节留档同格式的文档树;
-        --force 重扫覆盖(章节 ID 不变,基线 commit 更新,透传 docsmap)。
-        注意存量不一致:frontmatter argument-hint 声明 [--path][--refresh][--merge]
-        但工作流正文未消费,实际路径 = --force(见 workflows/scan.md:81,85)。
+        执行 workflows/scan.md(两段式通用项目解析,replace-001):
+        阶段 A 由 AI 跨语言深度勘察项目(不限 Node.js/Web,支持 Python/Go/Rust/Java/C++/C#/Unreal/多语言项目),
+        拆解项目全貌、功能域(features)、模块架构与依赖(modules)、对外 API/接口清单(apis,含 HTTP/RPC/CLI/SDK/事件/命令/Hook),
+        每条强制附带真实 `文件:行号` 证据锚点,写入 `.qiling/scan/manifest.json`;
+        阶段 B 调用 `scripts/docsmap.mjs --manifest` 做 Schema 校验、实盘文件与行号校验、
+        确定性渲染教科书式文档树与共享索引 `.qiling/docs/README.md`、保留 manual 块、密钥扫描与断言门控。
       parameters:
+        - name: scan-path
+          in: query
+          description: 限定扫描子目录(默认项目根)
+          schema: { type: string }
         - name: force
           in: query
-          description: 重扫覆盖(忽略"同 slug 重复章节"保护)
+          description: 重扫覆盖(章节 ID 不变,manual 块保留,基线 commit 更新)
           schema: { type: boolean, default: false }
       responses:
         '200':
@@ -402,13 +414,18 @@ paths:
   /scripts/docsmap:
     post:
       tags: [scripts]
-      summary: 文档树提取器(命令行直调形态,/ql-scan 的引擎)
+      summary: 文档树渲染与校验引擎(/ql-scan 的确定性内核)
       description: |
-        node scripts/docsmap.mjs —— 结构与惯例提取,产出章节文档 + 共享索引
-        .qiling/docs/README.md;root 缺省 = 插件仓库自身(兼容旧用法),
-        --root 指向目标项目;支持 --patterns 自定义提取器(JSON 配置
-        项目特有注册风格)。
+        node scripts/docsmap.mjs —— 优先消费 `--manifest <file>`(或默认 `<root>/.qiling/scan/manifest.json`)
+        完成通用项目文档树确定性渲染与实盘证据校验(文件存在性与行号范围校验、起步章 + 功能/模块章、
+        模块依赖 Mermaid 图、API 清单、共享索引 `.qiling/docs/README.md`、manual 块保留、密钥扫描与断言门控);
+        `--update-index` 只刷新索引;`--check` 只读漂移检测(发版自检链用)。
+        [兼容过渡/deprecated] 未传 `--manifest` 且默认 manifest 不存在时,退回旧静态正则扫描(仅 Node.js/Web)并输出弃用提示。
       parameters:
+        - name: manifest
+          in: query
+          description: 通用项目解析清单 JSON 路径(默认自动探测 <root>/.qiling/scan/manifest.json)
+          schema: { type: string }
         - name: root
           in: query
           description: 目标项目根目录
@@ -433,13 +450,17 @@ paths:
           in: query
           description: 只刷新索引(无值 flag)
           schema: { type: boolean, default: false }
+        - name: check
+          in: query
+          description: 只读漂移检测(无值 flag,不写盘)
+          schema: { type: boolean, default: false }
         - name: chapter-id
           in: query
           description: 指定章节 ID(带值)
           schema: { type: string }
         - name: patterns
           in: query
-          description: 自定义提取器 JSON 配置路径(带值)
+          description: "[deprecated] 旧静态扫描模式自定义提取器 JSON 配置路径(带值)"
           schema: { type: string }
       responses:
         '200':

@@ -42,6 +42,7 @@
     "chapter:render": "node scripts/chapter-render.mjs",
     "docsmap": "node scripts/docsmap.mjs",
     "docsmap:check": "node scripts/docsmap.mjs --check",
+    "docsmap:test": "node scripts/docsmap-test.mjs",
     "migrate": "node scripts/migrate.mjs",
     "migrate:test": "node scripts/migrate.mjs --self-test",
     "verify:schema": "node scripts/jsonschema-check.mjs templates/config-schema.json templates/config.json",

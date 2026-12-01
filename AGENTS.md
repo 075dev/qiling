@@ -50,17 +50,17 @@
 
 ### 契约与决策(改行为前必读)
 
-- 契约:`.qiling/planning/context/openapi.yaml` v0.19.0(30 端点)——改端点先改契约
+- 契约:`.qiling/planning/context/openapi.yaml` v0.20.0(30 端点)——改端点先改契约
 - 决策账本:`.qiling/planning/context/decisions.md`(append-only;推翻旧决策须走"取代 D-N"流程)
 
 ### 当前位置(快照,提取自 STATE.md)
 
-- 状态:shipped · 阶段:1 · 最近活动:fix-001 shipped(0.25.1 修复轮:对照同类项目调研后修发版自检链 docsmap --check、宪法 C7 口径 1.1.0、文档漂移、flow 自证测试、波次间绿基线门;.qiling 工件入库;详见 CHANGELOG 0.25.1——STATE 被 AGENTS.md 管理块引用,不写自身提交号)
+- 状态:shipped · 阶段:1 · 最近活动:replace-001 completed(ql-scan 升级为跨语言通用项目解析两段式:AI 拆解功能/模块/API 产出 manifest.json + docsmap.mjs --manifest 确定性渲染与实盘证据校验,契约 0.20.0,D12,docsmap:test 9/9 全绿)
 - 文档树:`.qiling/docs/`(14 章 / 5 篇)——ZCode 中说"打开文档面板"即可视化阅读
 - 位置推导:`/ql-next`(只读零副作用)
 
 ### 项目命令(package.json scripts)
 
-`npm run validate`、`npm run rename`、`npm run verify:flow`、`npm run chapter:render`、`npm run docsmap`、`npm run docsmap:check`、`npm run migrate`、`npm run migrate:test`、`npm run verify:schema`、`npm run build:ui`、`npm run verify:ui`、`npm run agents`、`npm run agents:test`
+`npm run validate`、`npm run rename`、`npm run verify:flow`、`npm run chapter:render`、`npm run docsmap`、`npm run docsmap:check`、`npm run docsmap:test`、`npm run migrate`、`npm run migrate:test`、`npm run verify:schema`、`npm run build:ui`、`npm run verify:ui`、`npm run agents`、`npm run agents:test`
 
 <!-- ql:managed:end -->

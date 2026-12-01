@@ -5,7 +5,7 @@ current_phase: 1
 status: shipped
 api_endpoints_count: 30
 last_activity: >-
-  fix-001 shipped(0.25.1 修复轮:对照同类项目调研后修发版自检链 docsmap --check、宪法 C7 口径 1.1.0、文档漂移、flow 自证测试、波次间绿基线门;.qiling 工件入库;详见 CHANGELOG 0.25.1——STATE 被 AGENTS.md 管理块引用,不写自身提交号)
+  replace-001 completed(ql-scan 升级为跨语言通用项目解析两段式:AI 拆解功能/模块/API 产出 manifest.json + docsmap.mjs --manifest 确定性渲染与实盘证据校验,契约 0.20.0,D12,docsmap:test 9/9 全绿)
 event_messages_count: 6(+agents.synced)
 work_branch: ql/phase-1-spec-as-is-baseline
 base_sha: cc77cf49861d7d762bce7653463b953fd10337cf

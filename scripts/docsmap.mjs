@@ -46,6 +46,7 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSy
 import { join, dirname, basename, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execSync } from 'node:child_process';
+import { validateManifest, renderFromManifest } from './docsmap-manifest.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 // PLUGIN_ROOT = 器灵插件自身(版本号从这里读);--root 才是目标项目
@@ -111,6 +112,27 @@ function scanSecrets(text, where, sink = errors) {
     const hit = text.match(re);
     if (hit) sink.push(`密钥扫描:${where} 命中 ${label}(\`${String(hit[0]).slice(0, 12)}…\`)——请检查扫描来源并移除,文档不得包含敏感值`);
   }
+}
+
+// === 人工保护区:manual 块(§一/§二 欢迎人工撰写,重新生成时同 ID 原样保留) ===
+const MANUAL_RE = /<!-- manual:([a-zA-Z0-9_-]+) -->[\s\S]*?<!-- \/manual:\1 -->/g;
+const AUTO_RE = /<!-- auto:BEGIN -->[\s\S]*?<!-- auto:END -->/g;
+function extractManualBlocks(text) {
+  const blocks = {};
+  let m;
+  const re = new RegExp(MANUAL_RE.source, 'g');
+  while ((m = re.exec(text)) !== null) blocks[m[1]] = m[0];
+  return blocks;
+}
+function refreshAutoSegments(preservedBlock, newBlock) {
+  const newAutos = newBlock.match(new RegExp(AUTO_RE.source, 'g')) || [];
+  let i = 0;
+  return preservedBlock.replace(new RegExp(AUTO_RE.source, 'g'), () => newAutos[i++] || '');
+}
+function preserveManual(newText, oldText) {
+  if (!oldText) return newText;
+  const oldBlocks = extractManualBlocks(oldText);
+  return newText.replace(new RegExp(MANUAL_RE.source, 'g'), (whole, id) => oldBlocks[id] ? refreshAutoSegments(oldBlocks[id], whole) : whole);
 }
 
 // === --check 模式:只读检测文档树漂移,不写任何文件(发版自检链用,替代裸 docsmap) ===
@@ -262,6 +284,119 @@ function renderTree(items) {
   return { text: lines.join('\n'), truncated, total: items.length, shown: Math.min(items.length, MAX_TREE_ITEMS) };
 }
 const treeView = renderTree(tree);
+
+// === 通用清单模式(--manifest 或自动探测 <root>/.qiling/scan/manifest.json,replace-001 / D12) ===
+const defaultManifestPath = join(ROOT, '.qiling', 'scan', 'manifest.json');
+const manifestPath = opts.manifest ? toAbsDir(opts.manifest) : (!UPDATE_INDEX_ONLY && existsSync(defaultManifestPath) ? defaultManifestPath : null);
+
+if (manifestPath && !UPDATE_INDEX_ONLY) {
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  } catch (e) {
+    console.error(`❌ 无法解析 manifest 文件 ${manifestPath}: ${e.message}`);
+    process.exit(1);
+  }
+  const validation = validateManifest(manifest, ROOT);
+  if (!validation.valid) {
+    console.error(`\n❌ manifest 校验失败(${validation.errors.length} 处错误,禁止生成带幻觉/非法证据的文档):`);
+    for (const e of validation.errors) console.error(`  - ${e}`);
+    process.exit(1);
+  }
+  ok(`实盘证据校验:全部 ${validation.evidenceCount} 条 file:line 锚点文件存在且行号在界内`);
+
+  const docsDirM = join(ROOT, '.qiling', 'docs');
+  const chaptersDirM = join(docsDirM, 'chapters');
+  const indexPathM = join(docsDirM, 'README.md');
+  mkdirSync(chaptersDirM, { recursive: true });
+
+  const { writtenFiles, mainChapterFile } = renderFromManifest({
+    manifest,
+    root: ROOT,
+    chaptersDir: chaptersDirM,
+    qlVersion: QL_VERSION,
+    headCommit: HEAD_COMMIT,
+    force: FORCE,
+    outOverride: opts.out ? toAbsDir(opts.out) : null,
+    chapterIdOverride: opts['chapter-id'] || null,
+    treeText: treeView.text,
+    treeTruncated: treeView.truncated,
+    treeTotal: treeView.total,
+    preserveManual,
+    scanSecrets,
+    ok,
+    err,
+  });
+
+  // 重建共享索引 .qiling/docs/README.md(与 --update-index 同格式)
+  const allChaptersM = readdirSync(chaptersDirM).filter(f => /^chapter-\d+.*\.md$/.test(f)).sort();
+  const metasM = allChaptersM.map(f => {
+    const content = readFileSync(join(chaptersDirM, f), 'utf8');
+    return {
+      id: fm(content, 'chapter_id') || (f.match(/chapter-\d+/) || [f])[0],
+      file: f,
+      title: fm(content, 'title') || '未命名',
+      part: fm(content, 'part') || '未分篇',
+      source: /docsmap_init:\s*true/.test(content) ? '/ql-scan' : '/ql-doc',
+    };
+  });
+  const partOrderM = [];
+  const byPartM = {};
+  for (const c of metasM) {
+    if (!byPartM[c.part]) { byPartM[c.part] = []; partOrderM.push(c.part); }
+    byPartM[c.part].push(c);
+  }
+  const tocTextM = partOrderM.map(p => {
+    const rows = byPartM[p].map(c => {
+      const chLabel = `第 ${c.id.replace('chapter-', '')} 章`;
+      const suffix = c.source === '/ql-scan' ? '(起步)' : '';
+      return `- [${chLabel} · ${c.title}${suffix}](./chapters/${c.file})`;
+    }).join('\n');
+    return `**${p}**\n\n${rows}`;
+  }).join('\n\n');
+
+  const projM = manifest.project;
+  const indexContentM = `# ${projM.name} · 项目书
+
+> **${projM.description}**
+>
+> 本页是全书的**前言与目录**。全书按"先跑起来,再逐功能深入"的顺序组织:每章有导学(学什么)、正文(怎么用)、小结(回顾什么)。
+
+## 目录
+
+${tocTextM}
+
+## 关于本书
+
+- **扫描模式:** 通用跨语言解析(\`universal-manifest\`)
+- **最近扫描基线:** \`${HEAD_COMMIT || 'unknown'}\`
+- **过期自查:** 运行 \`git log --oneline ${HEAD_COMMIT ? HEAD_COMMIT.slice(0, 7) : 'HEAD'}..HEAD\` 查看基线后的变更；结构大改后运行 \`/ql-scan --force\` 刷新。
+`;
+  scanSecrets(indexContentM, indexPathM);
+  writeFileSync(indexPathM, indexContentM, 'utf8');
+  if (allChaptersM.every(f => indexContentM.includes(f))) {
+    ok(`断言 5:索引包含全部 ${allChaptersM.length} 个章节链接`);
+  } else {
+    err('断言 5:索引缺失部分章节链接');
+  }
+  if (!errors.some(e => e.startsWith('密钥扫描'))) {
+    ok('断言 9:密钥扫描通过(产出不含敏感值)');
+  }
+
+  console.log('\n📊 docsmap (universal-manifest) 验证结果:');
+  console.log(`  ✅ 通过:${passed.length}`);
+  console.log(`  ❌ 错误:${errors.length}`);
+  for (const p of passed) console.log(`  - ${p}`);
+  for (const e of errors) console.log(`  - ${e}`);
+  console.log('\n📁 产出文件:');
+  console.log(`  - ${indexPathM}`);
+  for (const wf of writtenFiles) console.log(`  - ${wf}`);
+  process.exit(errors.length === 0 ? 0 : 1);
+}
+
+if (!UPDATE_INDEX_ONLY) {
+  console.warn('⚠️  [deprecated] 未提供 --manifest 且未找到 .qiling/scan/manifest.json,已退回旧版静态扫描(仅支持 Node.js/Web)。建议使用 /ql-scan 进行跨语言通用解析。');
+}
 
 // === 步骤 2:技术栈检测(语言统计 + 框架推断 + 包管理器) ===
 const langCount = {};
@@ -621,29 +756,6 @@ if (bootDetected) {
       : !entryField ? 'package.json 无 main/bin 字段'
         : `main/bin 指向的文件不存在(${entryField})`;
   noteNotDetected('启动链路', why, '以项目 README 或 `package.json` 的 scripts 为准人工确认');
-}
-
-// === 人工保护区:manual 块(§一/§二 欢迎人工撰写,重新生成时同 ID 原样保留) ===
-const MANUAL_RE = /<!-- manual:([a-zA-Z0-9_-]+) -->[\s\S]*?<!-- \/manual:\1 -->/g;
-function extractManualBlocks(text) {
-  const blocks = {};
-  let m;
-  const re = new RegExp(MANUAL_RE.source, 'g');
-  while ((m = re.exec(text)) !== null) blocks[m[1]] = m[0];
-  return blocks;
-}
-// auto 段:manual 块内 <!-- auto:BEGIN -->…<!-- auto:END --> 是机器生成的数据行(计数/清单),
-// 重扫时随新稿刷新;块内其余内容(人工撰写)原样保留——数据不过期,人工不丢失
-const AUTO_RE = /<!-- auto:BEGIN -->[\s\S]*?<!-- auto:END -->/g;
-function refreshAutoSegments(preservedBlock, newBlock) {
-  const newAutos = newBlock.match(new RegExp(AUTO_RE.source, 'g')) || [];
-  let i = 0;
-  return preservedBlock.replace(new RegExp(AUTO_RE.source, 'g'), () => newAutos[i++] || '');
-}
-function preserveManual(newText, oldText) {
-  if (!oldText) return newText;
-  const oldBlocks = extractManualBlocks(oldText);
-  return newText.replace(new RegExp(MANUAL_RE.source, 'g'), (whole, id) => oldBlocks[id] ? refreshAutoSegments(oldBlocks[id], whole) : whole);
 }
 
 let chapterContent = '';
