@@ -10,6 +10,7 @@ allowed-tools:
   - Glob
   - Grep
   - Agent
+  - CreateWorkflow
   - TodoWrite
 ---
 
@@ -19,6 +20,7 @@ allowed-tools:
 - 协调器内并行派发 `Agent(subagent_type="ql-builder-worker", ...)` 派发 worker
 - 验证通过后,主会话直接派发 `Agent(subagent_type="ql-reviewer", ...)` 独立评审
 - 同波次的 Agent 调用必须**在单次消息中并行发起**,不要串行 await
+- **ZCode Dynamic Workflow 联动**：当用户显式要求使用工作流（如"用工作流跑 `/ql-build`"）时，调用 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-build.dwf.ts" })`，启用波次任务看板、`world.run` 绿基线硬门控与断点续跑
 </runtime_note>
 
 <objective>

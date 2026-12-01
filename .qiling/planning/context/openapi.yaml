@@ -52,12 +52,15 @@
 #     实盘证据行号校验、确定性渲染文档树与索引、密钥扫描及骨架门控。
 #     替换策略:deprecated(向后兼容,无 --manifest 且无默认 manifest.json 时退回旧静态扫描
 #     并输出弃用提示;--update-index / --check 保持完全兼容;见 decisions.md D12)
+#   - Q: 2026-12-01 add-004 增量?→ A: 集成 ZCode Dynamic Workflow:新增内置模板
+#     templates/workflows/{ql-scan,ql-build,ql-deliver}.dwf.ts,在对应 SKILL 中联动
+#     CreateWorkflow,提供可视化阶段图、实时看板、断点续跑与 world.run 硬门控(D13)
 # ============================================================
 
 openapi: 3.1.0
 info:
   title: 器灵 Zcode 工作流插件(qiling)
-  version: 0.20.0
+  version: 0.21.0
   description: |
     非 HTTP 项目,契约字段按转译表理解(workflows/design.md 步骤 3)。
 

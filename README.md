@@ -240,7 +240,8 @@ qiling/(器灵)
 │   ├── review.md              # 独立评审报告
 │   ├── bugfix-report.md       # Bug 修复报告
 │   ├── chapter.md / chapter-index.md
-│   └── config.json / config-schema.json
+│   ├── config.json / config-schema.json
+│   └── workflows/             # ZCode Dynamic Workflow 模板(ql-scan / ql-build / ql-deliver)
 ├── .zcode-plugin/                # Zcode 插件市场元数据
 │   ├── plugin.json              # 插件清单
 │   └── capability.json          # 运行时适配

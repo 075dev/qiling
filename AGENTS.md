@@ -50,12 +50,12 @@
 
 ### 契约与决策(改行为前必读)
 
-- 契约:`.qiling/planning/context/openapi.yaml` v0.20.0(30 端点)——改端点先改契约
+- 契约:`.qiling/planning/context/openapi.yaml` v0.21.0(30 端点)——改端点先改契约
 - 决策账本:`.qiling/planning/context/decisions.md`(append-only;推翻旧决策须走"取代 D-N"流程)
 
 ### 当前位置(快照,提取自 STATE.md)
 
-- 状态:shipped · 阶段:1 · 最近活动:replace-001 completed(ql-scan 升级为跨语言通用项目解析两段式:AI 拆解功能/模块/API 产出 manifest.json + docsmap.mjs --manifest 确定性渲染与实盘证据校验,契约 0.20.0,D12,docsmap:test 9/9 全绿)
+- 状态:shipped · 阶段:1 · 最近活动:add-004 completed(集成 ZCode Dynamic Workflow:内置 templates/workflows/{ql-scan,ql-build,ql-deliver}.dwf.ts 三套动态工作流模板并联动 SKILL.md 与 validate.mjs,契约 0.21.0,D13)
 - 文档树:`.qiling/docs/`(14 章 / 5 篇)——ZCode 中说"打开文档面板"即可视化阅读
 - 位置推导:`/ql-next`(只读零副作用)
 

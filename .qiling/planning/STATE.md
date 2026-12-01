@@ -5,7 +5,7 @@ current_phase: 1
 status: shipped
 api_endpoints_count: 30
 last_activity: >-
-  replace-001 completed(ql-scan 升级为跨语言通用项目解析两段式:AI 拆解功能/模块/API 产出 manifest.json + docsmap.mjs --manifest 确定性渲染与实盘证据校验,契约 0.20.0,D12,docsmap:test 9/9 全绿)
+  add-004 completed(集成 ZCode Dynamic Workflow:内置 templates/workflows/{ql-scan,ql-build,ql-deliver}.dwf.ts 三套动态工作流模板并联动 SKILL.md 与 validate.mjs,契约 0.21.0,D13)
 event_messages_count: 6(+agents.synced)
 work_branch: ql/phase-1-spec-as-is-baseline
 base_sha: cc77cf49861d7d762bce7653463b953fd10337cf

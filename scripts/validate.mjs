@@ -272,12 +272,16 @@ check(existsSync(join(ROOT, 'docs/CHAPTER-ARCHITECTURE.md')), 'docs/CHAPTER-ARCH
 check(existsSync(join(ROOT, 'docs/RELEASE-CHECKLIST.md')), 'docs/RELEASE-CHECKLIST.md 必须存在(发版检查单)');
 check(existsSync(join(ROOT, 'marketplace.json')), 'marketplace.json 必须存在(Zcode 插件市场 manifest)');
 
-// 11. 验证脚本
+// 11. 验证脚本与内置 Dynamic Workflow 模板
 check(existsSync(join(ROOT, 'scripts/chapter-render.mjs')), 'scripts/chapter-render.mjs 必须存在(端到端章节渲染)');
 check(existsSync(join(ROOT, 'scripts/docsmap.mjs')), 'scripts/docsmap.mjs 必须存在(文档树渲染)');
+check(existsSync(join(ROOT, 'scripts/docsmap-manifest.mjs')), 'scripts/docsmap-manifest.mjs 必须存在(通用清单校验与渲染)');
 check(existsSync(join(ROOT, 'scripts/migrate.mjs')), 'scripts/migrate.mjs 必须存在(升级迁移引擎)');
 check(existsSync(join(ROOT, 'scripts/flow-verify.mjs')), 'scripts/flow-verify.mjs 必须存在');
 check(existsSync(join(ROOT, 'scripts/jsonschema-check.mjs')), 'scripts/jsonschema-check.mjs 必须存在');
+for (const wf of ['ql-scan.dwf.ts', 'ql-build.dwf.ts', 'ql-deliver.dwf.ts']) {
+  check(existsSync(join(ROOT, 'templates/workflows', wf)), `templates/workflows/${wf} 必须存在(ZCode Dynamic Workflow 模板)`);
+}
 
 // 12. 自描述一致性:五处版本号必须一致(0.12→0.14 收尾时 capability.json 曾漏 bump)
 {
@@ -327,6 +331,7 @@ check(existsSync(join(ROOT, 'scripts/jsonschema-check.mjs')), 'scripts/jsonschem
       if (/^(├──|└──) /.test(line)) break;   // 下一个顶级节点 = 本段结束
       if (!/^[│ ]/.test(line)) break;
       const clean = line.replace(/#.*$/, '');
+      for (const m of clean.matchAll(/([\w.-]+)\/(?=\s|$)/g)) files.add(m[1]);
       for (const token of clean.split(/[\/\s|]+/)) {
         if (/^[\w.-]+\.(md|yaml|json|mjs|js)$/.test(token)) files.add(token);
       }

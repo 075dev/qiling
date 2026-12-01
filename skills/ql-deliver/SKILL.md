@@ -8,8 +8,14 @@ allowed-tools:
   - Grep
   - Glob
   - Write
+  - CreateWorkflow
   - AskUserQuestion
 ---
+
+<runtime_note>
+**Zcode:**
+- **ZCode Dynamic Workflow 联动**：当用户显式要求使用工作流（如"用工作流跑 `/ql-deliver`"）时，调用 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-deliver.dwf.ts" })`，强制执行确定性验证门 + 独立评审双门并产出交付报告卡片
+</runtime_note>
 
 <objective>
 将本地完成的工作交付到合并的 PR。

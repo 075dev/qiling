@@ -9,6 +9,7 @@ allowed-tools:
   - Glob
   - Grep
   - Agent
+  - CreateWorkflow
   - AskUserQuestion
 ---
 
@@ -16,6 +17,7 @@ allowed-tools:
 **Zcode:**
 - **语言与生态无关**：支持任意语言项目（Python、Go、Rust、Java/Kotlin、C/C++、C#/.NET、Unreal Engine、Node.js/TS、Ruby/PHP/Swift、多语言 Monorepo 等）
 - **两段式架构**：阶段 A 由 AI 深度阅读项目源码拆解功能/模块/API 写入 `.qiling/scan/manifest.json`；阶段 B 由 `scripts/docsmap.mjs --manifest` 做实盘证据校验、确定性渲染文档树与共享索引 `.qiling/docs/README.md`、保留 `manual` 块与密钥扫描
+- **ZCode Dynamic Workflow 联动**：当用户显式要求使用工作流（如"用工作流跑 `/ql-scan`"）时，优先调用 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-scan.dwf.ts", args: { docsmapScript: "<插件路径>/scripts/docsmap.mjs", force } })`，获得阶段图确认、模块并行看板与自动修复闭环
 - 文档树产出与 `/ql-doc` 共用同一索引 `.qiling/docs/README.md`，可直接在可视化文档面板中阅读
 - 断言与实盘证据校验不全绿不得交付
 </runtime_note>
