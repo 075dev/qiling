@@ -1,7 +1,7 @@
 ---
-constitution_version: 1.1.0
+constitution_version: 1.2.0
 ratified: 2026-09-20
-last_amended: 2026-11-02
+last_amended: 2026-12-03
 ---
 
 # 项目宪法
@@ -37,7 +37,7 @@ commit message、PR 描述、变更说明、文档(README/CHANGELOG/章节文档
 任何迁移/重构(scripts/migrate.mjs 及后续工具)不得修改 .qiling/planning/context/openapi.yaml 与 decisions.md 的既有内容。
 
 ### C9 存量与兼容垫片不误伤(SHOULD)
-旧别名命令(ql-chapter/ql-discuss/ql-docsmap/ql-ship)与其余存量行为属"不回归"对象:增量改造只做加法与对齐,不得删除、mock 化或重写既有能力。
+存量现行行为与仍处于过渡期的兼容垫片属"不回归"对象:增量改造只做加法与对齐,未经用户显式确认不得擅自删除、mock 化或重写既有能力(原 0.6 旧别名命令已按 D19 经用户显式指令正式退役移除)。
 
 ## 技术栈红线
 
@@ -58,3 +58,4 @@ commit message、PR 描述、变更说明、文档(README/CHANGELOG/章节文档
 |------|------|------|------|
 | 1.0.0 | 2026-09-20 | 初版(9 条原则 + 技术栈红线,提炼自仓库既有纪律) | - |
 | 1.1.0 | 2026-11-02 | C7 五处名单修正为执行口径(package.json / marketplace.json / .zcode-plugin 三清单);C8 路径 .planning/ → .qiling/planning/ | 原 C7 名单含 README 与 RELEASE-CHECKLIST,但两文件全文无裸版本号,"README 同步版本号"无从落地,且与 validate 断言 12 实际断言的名单不一致(1.0.0 文本按字面不可满足);C8 为布局迁移后的事实性路径修正。出处:2026-11-02 同类项目调研轮的本地自检发现 |
+| 1.2.0 | 2026-12-03 | C9 移除已正式退役的 0.6 旧别名命令列举,保留"未经用户显式确认不误伤存量与过渡期兼容垫片"原则 | 用户显式指示删除 4 个已更名旧别名命令(ql-chapter/ql-discuss/ql-docsmap/ql-ship),按决策 D19 完成退役并升契约主版本至 1.0.0 |

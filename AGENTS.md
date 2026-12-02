@@ -50,12 +50,12 @@
 
 ### 契约与决策(改行为前必读)
 
-- 契约:`.qiling/planning/context/openapi.yaml` v0.24.0(34 端点)——改端点先改契约
+- 契约:`.qiling/planning/context/openapi.yaml` v1.0.0(30 端点)——改端点先改契约
 - 决策账本:`.qiling/planning/context/decisions.md`(append-only;推翻旧决策须走"取代 D-N"流程)
 
 ### 当前位置(快照,提取自 STATE.md)
 
-- 状态:shipped · 阶段:1 · 最近活动:add-007 completed(全面适配 ZCode Dynamic Workflow:修复 ql-build.dwf.ts Facade 编译问题, 升级 ql-deliver/ql-scan 并新增 ql-add/ql-replace/ql-fix 共 6 套模板联动 6 个 SKILL, validate.mjs 补齐 9 项 .dwf.ts 编译规则静态门控,契约 0.24.0,D18)
+- 状态:shipped · 阶段:1 · 最近活动:remove-legacy-aliases completed(按用户指示删除 4 个已更名旧别名命令 ql-chapter/ql-discuss/ql-docsmap/ql-ship 及 LEGACY_ALIASES 豁免,commands/ 与 skills/ 严格 11 对 11 一一对应,契约 1.0.0,取代 D3 → D19,宪法 C9 1.2.0)
 - 文档树:`.qiling/docs/`(14 章 / 5 篇)——ZCode 中说"打开文档面板"即可视化阅读
 - 位置推导:`/ql-next`(只读零副作用)
 

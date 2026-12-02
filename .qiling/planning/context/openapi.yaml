@@ -75,12 +75,15 @@
 #     新增 ql-add.dwf.ts / ql-replace.dwf.ts / ql-fix.dwf.ts 三套工作流模板(共 6 套),
 #     在全部 6 个 SKILL 补齐 CreateWorkflow 跨项目绝对路径传参联动,并在 scripts/validate.mjs
 #     落地 9 项 .dwf.ts 编译规则静态门控(D18)
+#   - Q: 2026-12-03 remove-legacy-aliases 退役?→ A: 按用户显式指令彻底删除 0.6 及更早的
+#     4 个已更名旧别名命令(ql-chapter / ql-discuss / ql-docsmap / ql-ship)并移除契约中的
+#     legacy-aliases 端点与 tag;按 D8 移除策略契约主版本号递增至 1.0.0,决策走取代 D3 流程(D19)
 # ============================================================
 
 openapi: 3.1.0
 info:
   title: 器灵 Zcode 工作流插件(qiling)
-  version: 0.24.0
+  version: 1.0.0
   description: |
     非 HTTP 项目,契约字段按转译表理解(workflows/design.md 步骤 3)。
 
@@ -101,9 +104,7 @@ servers:
 
 tags:
   - name: commands
-    description: 现行用户命令(10 个,/ql-* 斜杠命令,主线三步 + 旁路 + 维护)
-  - name: legacy-aliases
-    description: 旧别名命令(0.6 及更早名称,仅输出改名提示并指向新命令,deprecated)
+    description: 现行用户命令(11 个,/ql-* 斜杠命令,主线三步 + 旁路 + 维护)
   - name: scripts
     description: 开发者工具面(npm scripts,插件维护者使用,均要求退出码 0)
   - name: mcp-tools
@@ -380,36 +381,6 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CommandResult' }
-
-  # ---------- 旧别名(deprecated,仅输出改名提示) ----------
-  /commands/ql-discuss:
-    post:
-      deprecated: true
-      tags: [legacy-aliases]
-      summary: '[已更名] → /ql-design'
-      responses:
-        '200': { description: 输出改名提示,不执行任何操作 }
-  /commands/ql-chapter:
-    post:
-      deprecated: true
-      tags: [legacy-aliases]
-      summary: '[已更名] → /ql-doc'
-      responses:
-        '200': { description: 输出改名提示,不执行任何操作 }
-  /commands/ql-docsmap:
-    post:
-      deprecated: true
-      tags: [legacy-aliases]
-      summary: '[已更名] → /ql-scan'
-      responses:
-        '200': { description: 输出改名提示,不执行任何操作 }
-  /commands/ql-ship:
-    post:
-      deprecated: true
-      tags: [legacy-aliases]
-      summary: '[已更名] → /ql-deliver'
-      responses:
-        '200': { description: 输出改名提示,不执行任何操作 }
 
   # ---------- 开发者工具面(npm scripts) ----------
   /scripts/validate:

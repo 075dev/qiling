@@ -2,7 +2,7 @@
 decisions_version: '1.0'
 updated: 2026-12-03
 active_count: 18
-superseded_count: 0
+superseded_count: 1
 ---
 
 # 决策轨迹(Decision Trace)
@@ -17,7 +17,7 @@ superseded_count: 0
 |---|----------------|---------------|--------------------------|-----------------|------|------|
 | D1 | 设计目标 = 全量 spec-as-is 契约,不改任何实现 | v0.16.0 当日刚发,13 命令 + 7 脚本存量已全且无待设计新功能;先落基线,后续新能力一律走 /ql-add 增量,改造有契约与评审锚点 | 设计 0.17.0 新功能(无候选想法在案);子模块试点契约(试点后仍需全量,多一轮开销) | 20 端点一次性回填、契约体量大;纯对齐无新行为,需靠评审防"顺手改实现" | active | 2026-09-20 |
 | D2 | 覆盖面 = 命令 + npm 脚本两层;4 个 agent 不进 paths | 用户面(/ql-*)与维护者面(npm scripts)是两个真实调用方;agent 是宿主派发机制的内部组件,属于时序图而非能力清单,混入会让 /ql-add 误把派发角色当可加端点 | 仅 13 命令(脚本行为无契约可依,评审对 migrate/docsmap 无据);全量含 agent(混淆用户面与内部派发面) | 多维护 7 个脚本端点;docsmap 的 8 个 CLI 参数面须随演进手动同步契约 | active | 2026-09-20 |
-| D3 | 旧别名命令(ql-chapter/ql-discuss/ql-docsmap/ql-ship)收录并标 deprecated | 4 个旧名是存量可触发行为(输出改名提示),spec-as-is 忠实收录 + deprecated 让 /ql-build 与评审把它们当"存量不回归"对象而非待改造对象 | 不进契约(存在契约未覆盖的存量行为,后续增量改造时易被误伤) | 契约多 4 个仅转发条目,信息密度低 | active | 2026-09-20 |
+| D3 | 旧别名命令(ql-chapter/ql-discuss/ql-docsmap/ql-ship)收录并标 deprecated | 4 个旧名是存量可触发行为(输出改名提示),spec-as-is 忠实收录 + deprecated 让 /ql-build 与评审把它们当"存量不回归"对象而非待改造对象 | 不进契约(存在契约未覆盖的存量行为,后续增量改造时易被误伤) | 契约多 4 个仅转发条目,信息密度低 | superseded(取代者:D19) | 2026-09-20 |
 | D4 | 棕地项目,契约对齐存量实现(spec-as-is),构建阶段禁止将存量实现 mock 化/重写 | 本仓库契约项全部在存量代码已有实现;无此决策则 /ql-build 缺省按绿地"骨架=mock"推进,worker 会把存量实现当障碍物清掉 | 无(冻结门棕地检测的二值判定,不落即错) | 构建阶段只能"存量不回归 + 契约缺口补齐",不能借构建之名重构 | active | 2026-09-20 |
 | D5 | servers 转译为自定义 scheme `zcode-plugin://qiling` | 转译表有 vscode:// / bin:// / mcp:// 先例但无 ZCode 插件条目;按同一惯例自定 scheme,语义 = 插件宿主 + marketplace 安装态 | http://localhost(发明不存在的端口,误导 worker);省略 servers(丢宿主信息,评审无从判定运行环境) | 非标准 scheme,通用 OpenAPI 工具不识别,仅器灵链路内自洽 | active | 2026-09-20 |
 | D6 | 动词转译:ql-next 唯一 GET,其余命令与全部脚本 POST | 转译表"动词 = 操作语义":ql-next 自我声明"只读零副作用",是唯一查询语义;旧别名虽仅输出提示但触发会话动作仍属执行;scripts 均为执行型 | 全部 POST(丢掉只读语义,/ql-next 的零副作用承诺在契约层不可见) | 混合动词要求消费方注意 GET 不产工件——恰与只读承诺一致 | active | 2026-09-20 |
@@ -33,6 +33,7 @@ superseded_count: 0
 | D16 | 爆炸半径分析与构建韧性加固(add-006):新增零依赖 `scripts/blast-radius.mjs`(跨语言两跳依赖追踪 + `certain`/`likely`/`unlikely` 三级分类 + 必测验证清单)接入 `/ql-replace` 与 `/ql-fix`;同时在 `scripts/build-prep.mjs` 增加 Safe Resume Gate(比对 git 提交与单端点报告防重复派发)、`--reap-orphans` 孤儿 worktree 清扫与 429 配额失败分类器 `classifyFailure` | 吸收 OMC `blast-radius` 与 GSDCore `execute-phase` 韧性设计:/ql-replace 替换功能与 /ql-fix 改公共函数时,手工单跳 grep 易漏掉 re-export 与间接调用方;长周期波次构建在崩溃或压缩续跑时,重复派发已完成任务、锁死孤儿 worktree 与 429 限流盲目重试是三大高发浪费点 | 引入外部 AST/LSP 解析器依赖(违反零 npm 依赖红线);把崩溃恢复和依赖追踪完全交给 LLM 现场口头判断(易漏检且耗 token) | 零依赖词法/正则两跳扫描对极端动态反射/宏展开调用可能归入 `likely` 或漏检(输出中显式标明静态扫描边界与 `unverified` 清单兜底) | active | 2026-12-03 |
 | D17 | 增量规格草案 `changes/` 与归并引擎(add-006):新增零依赖 `scripts/change-delta.mjs`(`create`/`list`/`preview`/`archive`),允许 `/ql-add` 与 `/ql-replace` 在 `.qiling/planning/changes/<id>/` 隔离编写增量草案(`meta.json` + `proposal.md` + `delta.yaml`),做跨变更路径冲突检查,并在 `/ql-deliver` 交付归档时确定性归并进主 `openapi.yaml` 后移入 `changes/archive/` | 吸收 OpenSpec `specs/` vs `changes/` 分离理念,同时回应 STATE.md 留档的“多任务在途状态机”需求:大项目同时推进多个加功能/替换需求或中途回滚时,直接就地改整份 `openapi.yaml` 易产生脏契约与交叉冲突;增量草案让 2 分钟审阅与多线并行互不干扰,同时保留向后兼容(单任务直接就地修订路径仍可用) | 强制废弃主 `openapi.yaml` 改为多目录散落 spec(破坏现有 `ql-build`、`qiling-ui` 与既有全部脚本的单一契约事实源);仅靠人手复制粘贴合并草案(易漏改版本号或遗漏 deprecated 标记) | 需在交付归档时多执行一步 `change-delta.mjs archive`;`delta.yaml` 的增量归并基于确定性 YAML 段插入/标记,复杂跨段落注释结构建议配合 `preview` 与 YAML 校验复核 | active | 2026-12-03 |
 | D18 | 全面适配 ZCode Dynamic Workflow(add-007):严格对齐官方 `dynamic-workflows` Facade(§16.2/§16.3)升级 `ql-build`/`ql-deliver`/`ql-scan` 三套模板并新增 `ql-add`/`ql-replace`/`ql-fix` 三套模板(共 6 套),全部通过 `args` 支持跨项目传入器灵脚本绝对路径;同步在 `scripts/validate.mjs` 加入 9 项 `.dwf.ts` 编译器规则静态硬校验(字面量 `phase`/`world.run`/`artifact.*`、禁 `world.read`/`import`/`export`/`declare`/`process`/`fetch`、防字面量 `agent()` 重名) | 实查发现旧 `ql-build.dwf.ts` 存在 `world.read()`(不存在)、模板插值 `phase(\`...\`)`(编译期报错)及 `repack` 类型不齐三处硬伤,且 `add/replace/fix` 尚未接入新写的 `blast-radius`/`change-delta`/`review-pack` 动态工作流;静态校验进 `validate.mjs` 可在每次发版前拦截 Facade 漂移 | 只靠人工肉眼对照文档维护 `.dwf.ts`(极易再次写出 `world.read` 或非字面量 `phase()`);把所有 `.dwf.ts` 放入项目 `.zcode/workflows/` 而非插件 `templates/workflows/`(跨项目复用需手工复制,不如插件随包分发 + `CreateWorkflow({ path })`) | 模板数由 3 增至 6 套,后续脚本 CLI 参数变动需同步更新对应 `.dwf.ts` 的 `args` 默认值与调用参数 | active | 2026-12-03 |
+| D19 | 取代 D3:彻底移除 4 个 0.6 旧别名命令(`ql-chapter` / `ql-discuss` / `ql-docsmap` / `ql-ship`)与契约 `legacy-aliases`,删除 `commands/` 对应文件及 `scripts/agents.mjs` 中的 `LEGACY_ALIASES` 豁免;按 D8 移除策略契约主版本号递增(`0.24.0` → `1.0.0`) | 用户显式指示删除已经更名的旧技能;经 0.6→0.26.0 长期过渡期后,4 个仅输出改名提示的旧入口已无保留价值且在宿主命令列表中产生噪音;同步修订宪法 C9(1.2.0)与 README/ARCHITECTURE 使 `commands/` 与 `skills/` 严格 11 对 11 一一对应 | 继续永久保留 4 个旧名垫片(命令面板持续出现 4 个无效旧入口,增加维护与用户混淆) | 仍习惯手敲 `/ql-chapter`、`/ql-discuss`、`/ql-docsmap`、`/ql-ship` 的老用户不再收到改名转发提示,需直接使用 `/ql-doc`、`/ql-design`、`/ql-scan`、`/ql-deliver` | active | 2026-12-03 |
 
 ## 质量标准(三条硬标准,不达标不算决策轨迹)
 

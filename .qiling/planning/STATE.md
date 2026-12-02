@@ -3,13 +3,11 @@ ql_state_version: '1.0'
 ql_version: '0.26.0'
 current_phase: 1
 status: shipped
-api_endpoints_count: 34
+api_endpoints_count: 30
 event_messages_count: 7(+agents.synced,+change.staged)
 last_activity: >-
-  add-007 completed(全面适配 ZCode Dynamic Workflow:修复 ql-build.dwf.ts Facade 编译问题,
-  升级 ql-deliver/ql-scan 并新增 ql-add/ql-replace/ql-fix 共 6 套模板联动 6 个 SKILL,
-  validate.mjs 补齐 9 项 .dwf.ts 编译规则静态门控,契约 0.24.0,D18)
-event_messages_count: 6(+agents.synced)
+  remove-legacy-aliases completed(按用户指示删除 4 个已更名旧别名命令 ql-chapter/ql-discuss/ql-docsmap/ql-ship
+  及 LEGACY_ALIASES 豁免,commands/ 与 skills/ 严格 11 对 11 一一对应,契约 1.0.0,取代 D3 → D19,宪法 C9 1.2.0)
 work_branch: ql/phase-1-spec-as-is-baseline
 base_sha: cc77cf49861d7d762bce7653463b953fd10337cf
 implementation_baseline: brownfield(spec-as-is,D4)

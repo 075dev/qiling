@@ -367,8 +367,7 @@ for (const wf of ['ql-scan.dwf.ts', 'ql-build.dwf.ts', 'ql-deliver.dwf.ts', 'ql-
     errors.push('CHANGELOG.md 无法读取');
   }
 
-  // 14. README / ARCHITECTURE 目录树清单与实际目录比对(templates / workflows / agents;
-  //     commands 因旧名别名混列不比对)
+  // 14. README / ARCHITECTURE 目录树清单与实际目录比对(templates / workflows / agents)
   const extractTreeFiles = (mdText, dirName) => {
     const lines = mdText.split(/\r?\n/);
     const startRe = new RegExp(`^[├└]── ${dirName}/`);

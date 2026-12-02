@@ -56,8 +56,6 @@ const ROUTING_TABLE = [
   { scenario: 'AGENTS.md 管控块过期 / 漂移', command: 'ql-init', rule: '重渲染管理块,手写区永不触碰' },
   { scenario: '不确定下一步', command: 'ql-next', rule: '只读零副作用,从磁盘推导位置' },
 ];
-// 旧别名不进触发表也不算漂移(仅输出改名提示,见契约 legacy-aliases)
-const LEGACY_ALIASES = new Set(['ql-chapter', 'ql-discuss', 'ql-docsmap', 'ql-ship']);
 
 function toAbsDir(p) { return isAbsolute(p) ? resolve(p) : join(process.cwd(), p); }
 
@@ -166,8 +164,8 @@ function checkRoutingTable() {
     }
   }
   for (const name of actual) {
-    if (!LEGACY_ALIASES.has(name) && !ROUTING_TABLE.some(r => r.command === name)) {
-      errors.push(`插件命令 /${name} 未出现在触发表(新命令请同步 ROUTING_TABLE 或加入 LEGACY_ALIASES)`);
+    if (!ROUTING_TABLE.some(r => r.command === name)) {
+      errors.push(`插件命令 /${name} 未出现在触发表(新命令请同步 ROUTING_TABLE)`);
     }
   }
   return errors;
