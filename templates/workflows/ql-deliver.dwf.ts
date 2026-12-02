@@ -1,16 +1,44 @@
 /* zcode-workflow
 name: ql-deliver
-description: 器灵交付双门工作流——串行执行确定性验证门（world.run）与独立评审门（全新上下文评审员），双门全绿后产出交付报告卡片。
-whenToUse: 构建完成后准备交付收尾，需要严格执行「验证通过 + 独立评审 approved」双门控时使用。
+description: 器灵交付双门工作流——检查工作区洁净度与在途增量变更（change-delta），串行执行确定性验证门与预打包独立评审门，双门全绿后产出交付决策报告。
+whenToUse: 构建完成后准备交付收尾，需要严格执行「工作区干净 + 验证通过 + 独立评审通过」交付门控并核查在途增量草案时使用。
 args:
   verifyScript:
     type: string
     description: 验证门运行的 npm script 名称（默认 validate）
     default: validate
+  reviewDepth:
+    type: string
+    description: 独立评审深度（quick | standard | deep；安全与核心架构路径自动升档 deep）
+    default: standard
+  reviewPackScript:
+    type: string
+    description: 器灵 review-pack.mjs 脚本路径（跨项目运行时传入插件缓存绝对路径）
+    default: scripts/review-pack.mjs
+  changeDeltaScript:
+    type: string
+    description: 器灵 change-delta.mjs 脚本路径（跨项目运行时传入插件缓存绝对路径）
+    default: scripts/change-delta.mjs
 */
 
+interface ChangeListResult {
+  active_changes?: { id: string; type: string; status: string; conflicts?: string[] }[];
+  conflicts?: string[];
+}
+
+interface DeliverFinding {
+  /** 相对工作区的文件与行号 */
+  where: string;
+  /** 一句话说明阻断或待关注问题 */
+  what: string;
+  /** 代码或命令实证 */
+  evidence: string;
+  /** 严重度 */
+  severity: "low" | "medium" | "high";
+}
+
 interface DeliverReview {
-  /** 是否批准交付 */
+  /** 是否批准交付（存在高置信度阻断项时必须为 false） */
   approved: boolean;
   /** 契约符合性结论 */
   contractCheck: string;
@@ -18,57 +46,184 @@ interface DeliverReview {
   correctnessCheck: string;
   /** 代码库一致性结论 */
   consistencyCheck: string;
-  /** 阻断项（空数组表示无阻断） */
-  blockers: string[];
+  /** 阻断项清单（空数组表示无阻断） */
+  blockers: DeliverFinding[];
+  /** 供人工参考的非阻断观察 */
+  notes: string[];
+}
+
+interface DeliverWorkflowReport {
+  /** 交付放行总结 */
+  conclusion: string;
+  /** 交付前仍存在的阻断发现 */
+  findings: {
+    where: string;
+    what: string;
+    evidence: string;
+    status: "verified" | "unconfirmed";
+    severity: "low" | "medium" | "high";
+  }[];
+  /** 已核实的门控项 */
+  verified: string[];
+  /** 未通过或待人工确认的项 */
+  notCovered: string[];
 }
 
 const verifyScript = typeof args.verifyScript === "string" && args.verifyScript.length > 0
   ? args.verifyScript
   : "validate";
+const reviewDepth =
+  typeof args.reviewDepth === "string" &&
+  (args.reviewDepth === "quick" || args.reviewDepth === "standard" || args.reviewDepth === "deep")
+    ? args.reviewDepth
+    : "standard";
+const reviewPackScript = typeof args.reviewPackScript === "string" && args.reviewPackScript.length > 0
+  ? args.reviewPackScript
+  : "scripts/review-pack.mjs";
+const changeDeltaScript = typeof args.changeDeltaScript === "string" && args.changeDeltaScript.length > 0
+  ? args.changeDeltaScript
+  : "scripts/change-delta.mjs";
 
-phase("执行确定性验证门");
-const gate = await world.run("npm", ["run", verifyScript]);
+const verifiedChecks: string[] = [];
+const notCoveredChecks: string[] = [];
+
+phase("检查工作区状态、在途变更与验证门");
+let branchName = "detached";
+let treeClean = false;
+let changedSummary = "";
+try {
+  const status = await git.status();
+  branchName = status.branch ?? "detached";
+  treeClean = status.clean;
+  changedSummary = [...status.staged, ...status.unstaged, ...status.untracked].join(", ");
+} catch {
+  notCoveredChecks.push("当前目录不是 git 仓库，无法校验工作区洁净度");
+}
+
+if (treeClean) {
+  verifiedChecks.push(`工作区干净（分支：${branchName}）`);
+} else if (changedSummary.length > 0) {
+  notCoveredChecks.push(`工作区存在未提交变更（宪法 C3 交付前需先提交）：${changedSummary.slice(0, 300)}`);
+}
+
+// 检查是否存在待归档的在途增量变更草案（changes/）
+let pendingChanges: string[] = [];
+let changeConflicts: string[] = [];
+const deltaList = await world.run("node", [changeDeltaScript, "list", "--root", ".", "--json"], {
+  output: { tail: 16_384 },
+});
+if (deltaList.exitCode === 0 && deltaList.stdout.trim().length > 0) {
+  try {
+    const parsed = JSON.parse(deltaList.stdout) as ChangeListResult;
+    pendingChanges = (parsed.active_changes ?? []).map((c) => `${c.id} [${c.type}/${c.status}]`);
+    changeConflicts = parsed.conflicts ?? [];
+    if (pendingChanges.length > 0) {
+      log(`发现在途增量草案 ${pendingChanges.length} 个：${pendingChanges.join("、")}`);
+    }
+    if (changeConflicts.length > 0) {
+      notCoveredChecks.push(`在途增量草案存在路径冲突：${changeConflicts.join("；")}`);
+    }
+  } catch {
+    /* 忽略非 JSON 输出 */
+  }
+}
+
+const gate = await world.run("npm", ["run", verifyScript], { output: { tail: 16_384 } });
 const verifyPassed = gate.exitCode === 0;
-log(`验证门（npm run ${verifyScript}）：${verifyPassed ? "通过" : "失败"}`);
+log(`确定性验证门（npm run ${verifyScript}）：${verifyPassed ? "通过" : "失败"}`);
+if (verifyPassed) {
+  verifiedChecks.push(`npm run ${verifyScript} 退出码 0`);
+} else {
+  notCoveredChecks.push(`npm run ${verifyScript} 失败（退出码 ${gate.exitCode}）`);
+}
 
-phase("独立评审门（全新上下文）");
-const status = await git.status();
-const diff = await git.diff();
+phase("预打包变更并执行独立交付评审");
+const packRun = await world.run(
+  "node",
+  [reviewPackScript, "--root", ".", "--depth", reviewDepth, "--round", "1", "--json"],
+  { output: { tail: 16_384 } },
+);
+
+let reviewPrompt: string;
+if (packRun.exitCode === 0) {
+  log(`交付评审预打包完成（档位：${reviewDepth}）`);
+  reviewPrompt = [
+    `请一次性读取 .qiling/planning/build/review-package.md 评审待交付变更（分支：${branchName}）。`,
+    "请重点检查会破坏交付的真实问题（契约合规、逻辑正确性、代码库一致性），不要全仓漫游，不要重跑已通过的验证命令。",
+    "仅将有确凿证据的高置信度缺陷写入 blockers 并令 approved=false；其余写入 notes。",
+  ].join("\n");
+} else {
+  let diffText = "";
+  try {
+    diffText = await git.diff();
+  } catch {
+    diffText = "(无 git diff)";
+  }
+  reviewPrompt =
+    `请评审当前待交付变更（分支：${branchName}），给出契约符合性、正确性与一致性结论，不要修改文件：\n` +
+    diffText.slice(0, 60_000);
+}
+
 const reviewer = agent(
   "独立交付评审员",
-  "你是器灵独立交付评审员。只读代码与契约，绝不修改任何文件。给出契约符合性、正确性、代码库一致性三项独立结论。",
+  "你是器灵独立交付评审员（全新上下文）。只读评审包、代码与契约，绝不修改任何文件。给出契约符合性、正确性、代码库一致性三项独立结论。请用中文回答。",
 );
-const review = await reviewer.ask<DeliverReview>(
-  `请评审当前待交付变更（分支：${status.branch ?? "detached"}）：\n` +
-    `改动文件：${[...status.staged, ...status.unstaged].join(", ")}\n\n` +
-    `Diff 摘要：\n${diff.slice(0, 60000)}`,
-);
+const review = await reviewer.ask<DeliverReview>(reviewPrompt);
+for (const b of review.blockers) {
+  report(b);
+}
 
-const canDeliver = verifyPassed && review.approved && review.blockers.length === 0;
+if (review.approved && review.blockers.length === 0) {
+  verifiedChecks.push(`独立交付评审通过（档位=${reviewDepth}）`);
+} else {
+  notCoveredChecks.push(`独立交付评审存在 ${review.blockers.length} 项阻断问题`);
+}
+
+const canDeliver = treeClean && verifyPassed && review.approved && review.blockers.length === 0 && changeConflicts.length === 0;
+
 await artifact.markdown(
   "ql-deliver-report",
   [
     "# 器灵交付双门报告",
     "",
-    `- **交付放行结论：** ${canDeliver ? "✅ 双门通过，可交付" : "❌ 阻断，不可交付"}`,
-    `- **门控 1（验证门）：** ${verifyPassed ? `通过（npm run ${verifyScript}）` : `失败（exit=${gate.exitCode}）`}`,
-    `- **门控 2（独立评审门）：** ${review.approved ? "approved" : "rejected"}`,
+    `- **最终放行结论：** ${canDeliver ? "✅ 全部门控通过，可确认推送或创建 PR" : "❌ 存在阻断项，暂不可交付"}`,
+    `- **工作区状态：** ${treeClean ? `✅ 干净（分支：\`${branchName}\`）` : `⚠️ 存在未提交改动`}`,
+    `- **验证门：** ${verifyPassed ? `✅ 通过（\`npm run ${verifyScript}\`）` : `❌ 失败（exit=${gate.exitCode}）`}`,
+    `- **独立评审门（${reviewDepth} 档）：** ${review.approved ? "✅ 通过" : "❌ 拒审"}`,
+    `- **在途增量草案（changes/）：** ${pendingChanges.length > 0 ? `${pendingChanges.join("、")}（交付前请确认是否执行 change-delta archive）` : "无"}`,
     "",
-    "## 三项评审结论",
+    "## 三项独立评审结论",
     `- **契约符合性：** ${review.contractCheck}`,
     `- **正确性：** ${review.correctnessCheck}`,
-    `- **一致性：** ${review.consistencyCheck}`,
+    `- **代码库一致性：** ${review.consistencyCheck}`,
     "",
     "## 阻断项",
-    ...(review.blockers.length > 0 ? review.blockers.map((b) => `- ${b}`) : ["- 无"]),
+    ...(review.blockers.length > 0
+      ? review.blockers.map((b) => `- \`${b.where}\` [${b.severity}] ${b.what}（证据：${b.evidence}）`)
+      : ["- 无"]),
+    "",
+    "## 供人工参考的非阻断观察",
+    ...(review.notes.length > 0 ? review.notes.map((n) => `- ${n}`) : ["- 无"]),
   ].join("\n"),
-  { title: "交付双门报告", primary: true },
+  {
+    title: "交付双门报告",
+    description: canDeliver ? "工作区干净、验证门与独立评审门全部通过，可继续交付。" : "存在未满足的交付门控项，请查看阻断清单。",
+    primary: true,
+  },
 );
 
-return {
+const result: DeliverWorkflowReport = {
   conclusion: canDeliver
-    ? "交付双门（验证门 + 独立评审门）全部通过，可以执行发布/合并。"
-    : "交付双门未全部通过，请根据交付报告修复阻断项。",
-  verified: verifyPassed ? [`npm run ${verifyScript} 退出码 0`, "独立评审员已完成三项核查"] : [],
-  notCovered: verifyPassed ? [] : [`npm run ${verifyScript} 失败`],
+    ? `分支 ${branchName} 已通过工作区洁净度、确定性验证门与独立评审门，可以由人工确认后推送或创建 PR。`
+    : `分支 ${branchName} 尚未满足全部交付门控（工作区干净=${treeClean}、验证=${verifyPassed}、评审=${review.approved}），请先处理阻断项。`,
+  findings: review.blockers.map((b) => ({
+    where: b.where,
+    what: b.what,
+    evidence: b.evidence,
+    status: "verified",
+    severity: b.severity,
+  })),
+  verified: verifiedChecks,
+  notCovered: notCoveredChecks,
 };
+return result;

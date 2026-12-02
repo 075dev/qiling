@@ -51,11 +51,14 @@ git rev-parse --abbrev-ref HEAD               # 当前分支(在 main 上?)
 git status --short | head -5                  # 未提交变更
 git log --oneline -3
 
-# E. 遗留物
-ls .git/ql/worktrees/ 2>/dev/null             # worker worktree 未清理?
+# E. 遗留物与在途增量变更(D16/D17)
+ls .git/ql/worktrees/ 2>/dev/null             # worker worktree 未清理?(可用 build-prep.mjs --reap-orphans 清扫)
+ls .qiling/planning/changes/ 2>/dev/null      # 多任务在途增量草案(可用 change-delta.mjs list 查冲突)
 ls .qiling/planning/bugfix/ 2>/dev/null              # bugfix 报告(有无 blocked)
 grep -l "status: blocked" .qiling/planning/bugfix/*.md 2>/dev/null
 ```
+
+> 若 `.qiling/planning/changes/` 存在活跃目录，运行 `node <插件路径>/scripts/change-delta.mjs list --root .` 将全部在途变更及路径冲突一并呈现在步骤 3 的“事实依据 / 顺带发现”中。
 
 ## 步骤 2: 状态判定(决策表,从上到下第一条命中即返回)
 

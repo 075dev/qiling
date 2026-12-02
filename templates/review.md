@@ -8,17 +8,17 @@
 ```markdown
 ---
 verdict: approved | criticals_found | waived
+depth: quick | standard | deep
 reviewed_at: [ISO timestamp]
 round: 1
 reviewed_range: <base-sha>..<head-sha>
 waived_by:        # 仅 verdict: waived 时必填(用户)
 waive_reason:     # 仅 verdict: waived 时必填(接受哪些 critical、为什么)
 inputs:
-  - openapi.yaml
-  - event-flow.md
-  - decisions.md        # 决策轨迹(若存在):区分"实现错"与"契约滞后于决策"
+  - review-package.md   # 确定性预打包(过滤噪音 diff + 静态 S3/S7 预检 + 验证新鲜度快照)
+  - openapi.yaml        # 按需局部核对
+  - decisions.md        # 按需核对设计意图(若存在)
   - verification.md
-  - fill-report.md
 ---
 
 # 独立评审报告
@@ -52,25 +52,31 @@ inputs:
 
 **每个可执行发现必须进账本**,处置格式固定,禁止自由发挥:
 
-| # | 发现 | severity | disposition | evidence | decided_by | round |
-|---|------|----------|-------------|----------|------------|-------|
-| F1 | [一句话描述] | critical | FIXED | commit abc1234 / 测试名 / 文件:行 | <修复方> | 1 |
-| F2 | [一句话描述] | critical | WAIVED | waived_by + 理由 | <用户> | 1 |
-| F3 | [一句话描述] | minor | DEFERRED | 遗留项编号 | <主会话> | 1 |
-| F4 | [一句话描述] | critical | REFUTED | [反证:文件:行 或 命令输出] | <reviewer 复核> | 2 |
+| # | 发现 | severity | confidence | disposition | evidence | decided_by | round |
+|---|------|----------|------------|-------------|----------|------------|-------|
+| F1 | [一句话描述] | critical | HIGH | FIXED | commit abc1234 / 测试名 / 文件:行 | <修复方> | 1 |
+| F2 | [一句话描述] | critical | HIGH | WAIVED | waived_by + 理由 | <用户> | 1 |
+| F3 | [一句话描述] | non-critical | HIGH | DEFERRED | 遗留项编号 | <主会话> | 1 |
+| F4 | [一句话描述] | critical | HIGH | REFUTED | [反证:文件:行 或 命令输出] | <reviewer 复核> | 2 |
 
-**账本纪律(GSD #3806 血泪教训):**
+**账本纪律(GSD #3806 血泪教训 + D14 置信度分层):**
 
 - **append-only**:后续轮次只能追加新行或写"取代 F2",**不得删改旧行**——两轮之后自由文本处置必然失配
 - **行引用带版本**:`L42@abc1234`(行号 + 所在文件最后提交),裸行号不合规——代码变了行号会漂
 - **disposition 四值枚举**:FIXED(已修复)/ WAIVED(用户豁免,须 decided_by=用户)/ DEFERRED(转遗留项)/ REFUTED(有证据反驳该发现)
-- severity 只允许 critical | non-critical
+- **阻断边界**:仅 `severity=critical` 且 `confidence=HIGH` 阻断交付;中低置信度疑虑记入下方「待人工确认(Open Questions)」,不触发返工循环
 
-### Critical 发现(账本中 disposition 非 FIXED/WAIVED 的即未闭环)
+### Critical 发现(仅 HIGH 置信度;账本中 disposition 非 FIXED/WAIVED 的即未闭环)
 
-| # | 问题 | 证据 | 修复指引 |
-|---|------|------|----------|
-| C1 | [描述] | src/xxx.ts:NN [为什么错] | [最小修复方向] |
+| # | 问题 | 置信度 | 证据 | 修复指引 |
+|---|------|--------|------|----------|
+| C1 | [描述] | HIGH | src/xxx.ts:NN [为什么错] | [最小修复方向] |
+
+### 待人工确认(Open Questions —— MEDIUM/LOW 置信度,不阻断交付)
+
+| # | 疑虑 | 置信度 | 位置 | 建议核对方向 |
+|---|------|--------|------|--------------|
+| Q1 | [不确定是否为缺陷的边界点] | MEDIUM | src/xxx.ts:NN | [供人工快速扫一眼] |
 
 ### Non-critical 发现
 

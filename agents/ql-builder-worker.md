@@ -62,30 +62,18 @@ git status
 git log --oneline -5
 ```
 
-## 步骤 3: 读取输入(仅读取必要内容)
+## 步骤 3: 读取任务切片与 Read 预算纪律（严禁通读整份大契约）
 
-```bash
-# 完整 OpenAPI(用于理解上下文)
-cat .qiling/planning/context/openapi.yaml
+**优先读取预编译切片（1 次 Read 拿齐本任务所需上下文，D14）：**
+- 使用 `Read` 读取任务卡指定的 `.qiling/planning/build/briefs/<task-id>.md`（批次任务则读批次内各切片）。
+- 切片内已经包含：本端点 OpenAPI YAML 原文、引用的完整 Schema 闭包、相关 D-N 决策、`.qiling/scan/manifest.json` 存量源码锚点、宪法 MUST 红线与探测到的验证命令。
+- **严禁执行 `cat .qiling/planning/context/openapi.yaml` 或通读全量 `decisions.md`**（仅在切片文件缺失的极端兜底情况下，才按行号局部 grep 读取本端点所在片段）。
 
-# 你需要实现的端点(从协调器任务描述中提取)
-# 实现:GET /users/:id
-
-# 相关 schema
-# 你的任务只涉及 User schema,Order schema 等
-
-# 相关流程图
-# 你的任务可能涉及 user.created 事件
-
-# 相关决策(若任务卡给了 D-N 条目)
-# 契约没规定的细节(错误响应结构、分页约定、幂等语义)按决策精神补齐,不自行发明——
-# 决策原文在 .qiling/planning/context/decisions.md,只读任务卡点名的条目
-
-# 上阶段报告(若填充阶段)
-cat .qiling/planning/build/skeleton-report.md
-```
-
-**只读相关部分,不要通读所有 OpenAPI/YAML。**
+**探索 Read 预算硬约束（借鉴 OMC，防开工前无界摸索）：**
+1. **锚点直达优先** —— 切片给出 `manifest.json` 存量 `file:line` 锚点或 `Files 边界` 时，直接按行号 `Read` 对应区间，不跑全仓 `Glob`。
+2. **并行搜、最多 2 轮** —— 需要查周边调用方或注册入口时，首轮并行发起 2~3 个精准 `Grep/Glob`；最多 2 轮搜索，拿到足够信息立即进入实现，禁止无限发散探索。
+3. **大文件局部读** —— 目标文件超过 200 行时，先用 `Grep` 定位函数/路由行号，再带 `offset`/`limit` 局部 `Read`，不一口气吞整份千行文件。
+4. **双阶段填充时** —— 仅在需要对照骨架结构时按需读 `skeleton-report.md` 对应条目。
 
 ## 步骤 4: 制定小计划
 

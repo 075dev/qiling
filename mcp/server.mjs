@@ -42,8 +42,11 @@ const PLANNING_CANDIDATES = ['.qiling/planning', '.planning'];
 const CONTEXT_FILES = {
   openapi: ['context/openapi.yaml', 'context/openapi.yml'],
   flow: ['context/event-flow.md'],
+  draft: ['context/design-draft.md'],
   state: ['STATE.md'],
 };
+const VALID_PANEL_TABS = new Set(['contract', 'flow', 'schemas', 'draft', 'changes']);
+let lastRequestedTab = null;
 
 function findWorkspaceRoot() {
   const candidates = [process.env.ZCODE_WORKSPACE_ROOT, process.cwd()].filter(Boolean);
@@ -66,15 +69,18 @@ function findArtifacts(root) {
   for (const dir of PLANNING_CANDIDATES) {
     const planningDir = join(root, dir);
     if (!existsSync(planningDir)) continue;
+    const changesDir = join(planningDir, 'changes');
     const out = {
       planningDir: dir,
       openapi: firstExisting(planningDir, CONTEXT_FILES.openapi),
       flow: firstExisting(planningDir, CONTEXT_FILES.flow),
+      draft: firstExisting(planningDir, CONTEXT_FILES.draft),
+      changesDir: existsSync(changesDir) ? changesDir : null,
       state: firstExisting(planningDir, CONTEXT_FILES.state),
     };
-    if (out.openapi || out.flow || out.state) return out;
+    if (out.openapi || out.flow || out.draft || out.changesDir || out.state) return out;
   }
-  return { planningDir: null, openapi: null, flow: null, state: null };
+  return { planningDir: null, openapi: null, flow: null, draft: null, changesDir: null, state: null };
 }
 
 function parseOpenapi(absPath) {
@@ -188,6 +194,115 @@ function parseState(absPath) {
   return state;
 }
 
+/** 解析讨论期可视化伴侣草稿 design-draft.md(D15):frontmatter + 方案选项 + Mermaid 图块。 */
+function parseDesignDraft(absPath) {
+  const raw = readFileSync(absPath, 'utf8');
+  const { frontmatter, body } = splitFrontmatter(raw);
+  const flowParsed = parseFlow(absPath);
+  const h1 = body.match(/^#\s+(.+?)\s*$/m);
+
+  // 提取「## 当前问题」与「### 方案 ...」卡片(移除 mermaid 块后保留文字要点)
+  const stripped = body.replace(/```[\s\S]*?```/g, '');
+  const options = [];
+  const optMatches = stripped.matchAll(/^###\s+(.+?)\n([\s\S]*?)(?=^##\s|^###\s|$)/gm);
+  for (const m of optMatches) {
+    const title = m[1].trim();
+    const notes = m[2]
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('<!--'))
+      .slice(0, 8);
+    options.push({ title, notes });
+  }
+
+  return {
+    found: true,
+    path: absPath,
+    title: frontmatter.title || (h1 ? h1[1].trim() : '讨论期可视化伴侣'),
+    topic: frontmatter.topic || null,
+    question: frontmatter.question || null,
+    updatedAt: frontmatter.updated_at || null,
+    options,
+    diagrams: flowParsed.diagrams,
+  };
+}
+
+/** 解析 .qiling/planning/changes/ 下的在途增量变更草案(D17)。 */
+function parseChangesDir(changesDir) {
+  const items = [];
+  let entries = [];
+  try {
+    entries = readdirSync(changesDir, { withFileTypes: true });
+  } catch {
+    return items;
+  }
+  const pathOwners = new Map();
+
+  for (const ent of entries) {
+    if (!ent.isDirectory() || ent.name === 'archive') continue;
+    const dir = join(changesDir, ent.name);
+    const metaPath = join(dir, 'meta.json');
+    const deltaPath = join(dir, 'delta.yaml');
+    const proposalPath = join(dir, 'proposal.md');
+
+    let meta = {};
+    if (existsSync(metaPath)) {
+      try { meta = JSON.parse(readFileSync(metaPath, 'utf8')) || {}; } catch { /* 容错 */ }
+    }
+    let delta = {};
+    if (existsSync(deltaPath)) {
+      try { delta = yaml.load(readFileSync(deltaPath, 'utf8')) || {}; } catch { /* 容错 */ }
+    }
+    let proposalSummary = '';
+    if (existsSync(proposalPath)) {
+      try {
+        const pRaw = readFileSync(proposalPath, 'utf8');
+        proposalSummary = pRaw.split(/\r?\n/).find((l) => l.trim() && !l.startsWith('#') && !l.startsWith('---'))?.trim() || '';
+      } catch { /* 忽略 */ }
+    }
+
+    const addedPaths = delta.added_paths && typeof delta.added_paths === 'object' ? Object.keys(delta.added_paths) : [];
+    const modifiedPaths = delta.modified_paths && typeof delta.modified_paths === 'object' ? Object.keys(delta.modified_paths) : [];
+    const deprecatedPaths = Array.isArray(delta.deprecated_paths)
+      ? delta.deprecated_paths.map((x) => (typeof x === 'string' ? x : x?.path)).filter(Boolean)
+      : [];
+    const removedPaths = Array.isArray(delta.removed_paths)
+      ? delta.removed_paths.map((x) => (typeof x === 'string' ? x : x?.path)).filter(Boolean)
+      : [];
+
+    const touched = [...new Set([...addedPaths, ...modifiedPaths, ...deprecatedPaths, ...removedPaths])];
+    for (const p of touched) {
+      if (!pathOwners.has(p)) pathOwners.set(p, []);
+      pathOwners.get(p).push(meta.id || ent.name);
+    }
+
+    items.push({
+      id: meta.id || ent.name,
+      type: meta.type || 'add',
+      strategy: meta.strategy || null,
+      status: meta.status || 'draft',
+      title: meta.title || ent.name,
+      targetChapter: meta.target_chapter || null,
+      versionBump: delta.version_bump || 'minor',
+      proposalSummary,
+      addedPaths,
+      modifiedPaths,
+      deprecatedPaths,
+      removedPaths,
+      conflicts: [],
+    });
+  }
+
+  for (const item of items) {
+    const touched = [...new Set([...item.addedPaths, ...item.modifiedPaths, ...item.deprecatedPaths, ...item.removedPaths])];
+    for (const p of touched) {
+      const others = (pathOwners.get(p) || []).filter((id) => id !== item.id);
+      if (others.length > 0) item.conflicts.push(`${p} 与 ${others.join(', ')} 冲突`);
+    }
+  }
+  return items.sort((a, b) => a.id.localeCompare(b.id));
+}
+
 function buildPanelData() {
   const root = findWorkspaceRoot();
   const artifacts = findArtifacts(root);
@@ -196,7 +311,10 @@ function buildPanelData() {
     workspace: root,
     contract: { found: false },
     flow: { found: false },
+    draft: { found: false, options: [], diagrams: [] },
+    changes: [],
     state: { found: false },
+    suggestedTab: null,
     errors: [],
   };
   if (artifacts.openapi) {
@@ -215,6 +333,21 @@ function buildPanelData() {
       data.errors.push(`event-flow.md 解析失败: ${e.message}`);
     }
   }
+  if (artifacts.draft) {
+    try {
+      data.draft = parseDesignDraft(artifacts.draft);
+    } catch (e) {
+      data.draft = { found: false, path: artifacts.draft, options: [], diagrams: [], error: String(e.message || e) };
+      data.errors.push(`design-draft.md 解析失败: ${e.message}`);
+    }
+  }
+  if (artifacts.changesDir) {
+    try {
+      data.changes = parseChangesDir(artifacts.changesDir);
+    } catch (e) {
+      data.errors.push(`changes/ 扫描失败: ${e.message}`);
+    }
+  }
   if (artifacts.state) {
     try {
       data.state = parseState(artifacts.state);
@@ -222,18 +355,34 @@ function buildPanelData() {
       data.state = { found: false, error: String(e.message || e) };
     }
   }
+
+  if (lastRequestedTab && VALID_PANEL_TABS.has(lastRequestedTab)) {
+    data.suggestedTab = lastRequestedTab;
+  } else if (data.draft.found && (data.state.status === 'discussing' || !data.contract.found)) {
+    data.suggestedTab = 'draft';
+  } else if (!data.contract.found && data.changes.length > 0) {
+    data.suggestedTab = 'changes';
+  } else {
+    data.suggestedTab = 'contract';
+  }
+
   return data;
 }
 
 function summarize(data) {
   const opCount = data.contract.found ? data.contract.operations.length : 0;
   const diagramCount = data.flow.found ? data.flow.diagrams.length : 0;
+  const draftDiagrams = data.draft?.found ? (data.draft.diagrams?.length || 0) : 0;
+  const activeChanges = Array.isArray(data.changes) ? data.changes.length : 0;
   return {
     workspace: data.workspace,
-    title: data.contract.found ? data.contract.title : null,
+    title: data.contract.found ? data.contract.title : (data.draft?.found ? data.draft.title : null),
     contractVersion: data.contract.found ? data.contract.version : null,
     endpoints: opCount,
     diagrams: diagramCount,
+    draftDiagrams,
+    activeChanges,
+    suggestedTab: data.suggestedTab || 'contract',
     status: data.state.found ? data.state.status ?? null : null,
     currentPhase: data.state.found ? data.state.current_phase ?? null : null,
     dataUri: 'ql://panel/data.json',
@@ -482,16 +631,18 @@ function readResource(uri) {
 
 function panelOpenText(data) {
   const s = summarize(data);
-  if (!data.contract.found && !data.flow.found) {
+  if (!data.contract.found && !data.flow.found && !data.draft?.found && !(data.changes && data.changes.length)) {
     return [
-      '未找到器灵规划工件(大约在 .qiling/planning/context/ 下找 openapi.yaml 与 event-flow.md)。',
-      '面板已打开,显示引导信息;也可先运行 /ql-design 产出契约与流程图,再打开面板。',
+      '未找到器灵规划工件(大约在 .qiling/planning/context/ 下找 openapi.yaml、event-flow.md 或 design-draft.md)。',
+      '面板已打开,显示引导信息;也可先运行 /ql-design 产出契约、流程图或讨论伴侣草稿,再打开面板。',
     ].join('\n');
   }
   const parts = [`契约面板数据已就绪:${s.endpoints} 个端点 / ${s.diagrams} 张流程图`];
+  if (s.draftDiagrams > 0 || data.draft?.found) parts.push(`讨论伴侣草稿:${s.draftDiagrams} 张图`);
+  if (s.activeChanges > 0) parts.push(`在途增量变更:${s.activeChanges} 个`);
   if (s.title) parts.push(`契约《${s.title}》${s.contractVersion ? `v${s.contractVersion}` : ''}`.trim());
   if (s.status) parts.push(`项目状态:${s.status}${s.currentPhase != null ? `(阶段 ${s.currentPhase})` : ''}`);
-  parts.push('交互面板已在宿主打开(也可在会话侧栏「器灵契约面板」手动打开)。');
+  parts.push(`交互面板已在宿主打开(推荐标签:${s.suggestedTab};也可在会话侧栏「器灵契约面板」手动打开)。`);
   if (s.errors?.length) parts.push(`解析警告: ${s.errors.join(';')}`);
   return parts.join('\n');
 }
@@ -500,13 +651,28 @@ const TOOLS = [
   {
     name: 'ql_design_panel',
     description:
-      '打开器灵契约/流程图交互面板(可视化 ql-design 产出)。读取当前工作区 .qiling/planning/ 下的 ' +
-      'openapi.yaml 与 event-flow.md,在宿主打开交互面板:按 tag 浏览端点、展开参数与 schema($ref 解析)、' +
-      '渲染 Mermaid 流程图(sequenceDiagram/stateDiagram/flowchart)、显示 STATE.md 阶段状态。' +
-      '适用时机:ql-design 冻结或修订契约后向用户展示;用户要求查看契约/流程图;ql-add 增量修订后复核。',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      '打开器灵契约/流程图交互面板(支持讨论期可视化伴侣与在途变更视图)。读取当前工作区 .qiling/planning/ 下的 ' +
+      'openapi.yaml、event-flow.md、design-draft.md(讨论期草稿)与 changes/(在途增量草案),在宿主打开交互面板:' +
+      '讨论中实时渲染架构图/状态机/方案对比、按 tag 浏览端点、展开参数与 schema($ref 解析)、查看在途变更冲突。' +
+      '适用时机:ql-design 讨论期看图拍板;契约冻结或修订后展示;ql-add/ql-replace 增量草案复核。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tab: {
+          type: 'string',
+          enum: ['contract', 'flow', 'schemas', 'draft', 'changes'],
+          description: '可选:指定打开面板后默认聚焦的标签页(讨论伴侣用 draft,在途变更用 changes)',
+        },
+      },
+      additionalProperties: false,
+    },
     _meta: { ui: { resourceUri: UI_RESOURCE_URI, surface: 'design' } },
-    async run() {
+    async run(args) {
+      if (args && typeof args.tab === 'string' && VALID_PANEL_TABS.has(args.tab)) {
+        lastRequestedTab = args.tab;
+      } else {
+        lastRequestedTab = null;
+      }
       const data = buildPanelData();
       const summary = summarize(data);
       return {

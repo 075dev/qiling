@@ -1,8 +1,7 @@
 ---
 name: ql-build
-description: "AI 波次并行构建——基于 OpenAPI + 流程图,自动派生依赖、划分波次、并行派发 worker 实现 Walking Skeleton,填充,自动验证 + 独立评审"
-argument-hint: "[--skeleton-only | --fill-only]"
-effort: max
+description: "AI 波次并行构建——确定性预编译(plan.json + briefs/)、按基线走骨架或单阶段直填、单次新鲜验证、预打包独立评审(quick/standard/deep)"
+argument-hint: "[--skeleton-only | --fill-only | --single-pass] [--review-depth=quick|standard|deep]"
 allowed-tools:
   - Read
   - Write
@@ -15,93 +14,88 @@ allowed-tools:
 ---
 
 <runtime_note>
-**Zcode:** 
-- `Agent(subagent_type="ql-builder-coordinator", ...)` 派发协调器
-- 协调器内并行派发 `Agent(subagent_type="ql-builder-worker", ...)` 派发 worker
-- 验证通过后,主会话直接派发 `Agent(subagent_type="ql-reviewer", ...)` 独立评审
-- 同波次的 Agent 调用必须**在单次消息中并行发起**,不要串行 await
-- **ZCode Dynamic Workflow 联动**：当用户显式要求使用工作流（如"用工作流跑 `/ql-build`"）时，调用 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-build.dwf.ts" })`，启用波次任务看板、`world.run` 绿基线硬门控与断点续跑
+**Zcode:**
+- 开工前先执行确定性预编译 `node <插件路径>/scripts/build-prep.mjs`，产出 `plan.json` 与单任务切片 `briefs/<task-id>.md`
+- `Agent(subagent_type="ql-builder-coordinator", ...)` 派发协调器（消费 `plan.json`，不再让协调器通读大契约推导依赖）
+- 协调器内并行派发 `Agent(subagent_type="ql-builder-worker", ...)` 派发 worker（每个 worker 只读自己的 `briefs/<task-id>.md`，禁止全量 `cat openapi.yaml`）
+- 验证完成后先执行 `node <插件路径>/scripts/review-pack.mjs` 生成预打包 `review-package.md`，再由主会话直接派发 `Agent(subagent_type="ql-reviewer", ...)` 独立评审
+- 同波次的 Agent 调用必须**在单次消息中并行发起**，不要串行 await
+- **思考深度分层（D14）**：本技能不再全局钉死 `effort: max`。探索/脚本调用/机械任务保持轻量快执行，只有复杂集成、安全路径与 `deep` 档评审才投入深度推理
+- **ZCode Dynamic Workflow 联动**：当用户显式要求使用工作流（如“用工作流跑 `/ql-build`”）时，调用 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-build.dwf.ts", args: { testCmd, reviewDepth, singlePass, prepScript: "<插件路径>/scripts/build-prep.mjs", reviewPackScript: "<插件路径>/scripts/review-pack.mjs" } })`，启用确定性预编译（含孤儿 worktree 清扫与 Safe Resume Gate）、波次任务看板、`world.run` 绿基线硬门控、预打包独立评审、单修复员批修与断点续跑
 </runtime_note>
 
 <objective>
-**AI 波次并行构建** —— 三阶段全自动:
+**AI 波次并行构建（极速预编译版）** —— 确定性前置 + 按需单阶段 + 单次验证 + 预打包评审：
 
-### 阶段 0: 派发决策门(先决定"要不要走编排")
+### 阶段 0: 确定性预编译 + 派发决策门
 
-**派发的理由是上下文隔离与并行加速,不是"流程规定要派"。** 子代理冷启动 = 主对话读过的契约与规范全部重读(缓存不命中)+ 摘要有损回流,这个开销只有在买到别的东西时才值得。派发前三问:
+**先用确定性脚本替代 LLM 冷启动探索（D14）：**
 
-1. **产物体积** —— 这步会产生大量中间细节(demo diff、几百行代码、长命令输出)吗?会 → 派发,细节隔离在子上下文,只让结论回流
-2. **独立性** —— 这步需要与实现者零共享记忆吗(评审/验证)?需要 → 必须派发,独立上下文正是质量来源
-3. **交互性** —— 这步需要用户输入或人工决策吗?需要 → 留在主对话
+```bash
+node <插件路径>/scripts/build-prep.mjs --root <项目根> [--single-pass]
+```
 
-**内联阈值:** 从 `config.json` 读 `parallelization.inline_threshold`(默认 2)。端点+事件总数 ≤ 阈值时,**整个构建(骨架+填充+验证)由主会话内联执行,不派协调器**——小活编排的固定开销(派发往返+冷启动重读)超过收益。设 0 = 总是派发。
+一条命令百毫秒级产出：
+- `.qiling/planning/build/plan.json`：任务清单、覆盖矩阵、共享接口、Kahn 波次划分、同形批处理建议、`package.json` 验证命令与实现基线判定（`greenfield` / `brownfield`）；
+- `.qiling/planning/build/briefs/<task-id>.md`：每个任务的自包含极简切片（含本端点 YAML + Schema 闭包 + 相关 D-N 决策 + `.qiling/scan/manifest.json` 存量源码锚点 + 验证命令）。
 
-**反触发(不要走本工作流):** 单文件小修用 `/ql-fix`;单个功能追加用 `/ql-add`;"一次专注执行就能完成"的工作不搭协调机制。
+**派发前三问（先决定"要不要走编排"）：**
+1. **产物体积** —— 这步会产生大量中间细节（几百行代码、多文件 diff）吗？会 → 派发
+2. **独立性** —— 这步需要与实现者零共享记忆吗（独立评审）？需要 → 必须派发
+3. **交互性** —— 这步需要用户输入或人工决策吗？需要 → 留在主对话
 
-### 阶段 1: Walking Skeleton(并行骨架)
+**内联阈值：** 从 `plan.json`（读自 `config.json` `parallelization.inline_threshold`，默认 `3`）判定。活跃任务数 ≤ 阈值时，**整个构建与验证由主会话内联执行，不派协调器**（设 `0` = 总是派发）。
 
-派发协调器:
-- 推导依赖图(每个端点 + 每个事件 = 一个任务)
-- 拓扑排序划分波次
-- 每个波次:
-  - 为每个任务创建 git worktree
-  - 并行派发 worker(全新上下文)
-  - 合并 worker 分支
-  - 验证连通性
+**单阶段直填（`single_pass`）：** 传入 `--single-pass`、或 `config.build.skeleton_first=false`、或 `baseline=brownfield` 且 `config.build.brownfield_single_pass=true`（默认）时，**跳过独立骨架阶段，直接进入阶段 2 单阶段增量实现**，省去一整轮探索、worktree 与合并往返。
 
-**骨架 worker 任务:**
-- API 端点:返回 mock 数据
-- 事件:消息能传递
-- 不写任何业务逻辑
+**反触发（不要走本工作流）：** 单文件小修用 `/ql-fix`；单个功能追加用 `/ql-add`；替换既有功能用 `/ql-replace`。
 
-### 阶段 2: 填充真实逻辑(并行)
+### 阶段 1: Walking Skeleton（绿地并行骨架，棕地/单阶段自动跳过）
 
-派发协调器:
-- 同样的依赖图、波次划分
-- worker 在骨架上增量修改,替换 mock 为真实实现
-- 添加错误处理、测试
+仅绿地且未指定 `--single-pass` / `--fill-only` 时执行：
+- 协调器直接读取 `plan.json` 按波次并行派发 worker（同形 LIGHT 任务可按 `batch_candidates` 合批）
+- worker 只读对应 `briefs/<task-id>.md`，产出最小 mock 骨架，不写业务逻辑
+- 合并 + 连通性验证 + 绿基线门 → 写 `skeleton-report.md`
 
-### 阶段 3: 自动验证
+### 阶段 2: 填充真实逻辑 / 单阶段增量实现（并行）
 
-派发协调器:
-- 对照 OpenAPI 契约验证
-- 对照流程图验证
-- 跑测试、lint、构建
+- 协调器**直接复用 `plan.json`**（不再重推依赖图与波次）
+- worker 在骨架上增量替换 mock 为真实实现（或单阶段直接按契约实现/对齐存量），补充错误处理与测试
+- 每波合并前实测 `Files` 边界，合并后过绿基线门 → 写 `fill-report.md`
 
-**验证纪律(fresh evidence):**
-- 每条验证命令的结果记录一行:命令 + PASS/FAIL/PRE-EXISTING
-- 已知基线失败标记 `PRE-EXISTING` + 短标识,不冒充本次成果
-- worker/子代理报告只算"声明",主会话在通过前**亲自复核关键命令**(至少:测试套件 + 构建),读真实输出
-- 验证完成前不做任何"完成"声明
+### 阶段 3: 单次新鲜验证（取消第三次协调器冷启动）
 
-### 阶段 4: 独立评审
+**同一 HEAD 提交下，完整验证套件只跑一次，不再“协调器跑一遍 + 主会话再重跑一遍”：**
+- 由主会话直接执行 `plan.json` 中探测到的全部验证命令（`test` / `typecheck` / `lint` / `build` / `validate`，存在即必须跑——宪法 C5）+ 对照契约/流程图核对
+- 将真实命令输出、退出码与 **`verified_at_commit: <HEAD>`** 写入 `.qiling/planning/build/verification.md`
+- 已知基线失败标 `PRE-EXISTING` + 短标识；验证完成前不做任何"完成"声明
 
-验证通过后,主会话**直接**派发 `ql-reviewer`(全新上下文,不经协调器):
-- 输入:OpenAPI + 流程图(验收标准)、决策轨迹 decisions.md(若存在,设计意图参照)、base..head diff、验证摘要(不含实现者叙事)
-- 三结论:契约合规 / 正确性(含 AI 代码套路 S1-S8 扫描) / 代码库一致性
-- `criticals_found` → 定向修复 → 只重跑受影响验证 → 复审(最多 2 轮)
-- 两轮不收敛 → 停止,报告僵局,交用户决定,不强行通过
+### 阶段 4: 预打包独立评审（quick / standard / deep）
 
-**串行铁律:** 验证与评审严格串行——所有验证命令退出后才派发评审,评审期间不并行跑重型测试。
+验证通过后，主会话**先跑确定性预打包脚本**，再直接派发 `ql-reviewer`（全新上下文，不经协调器）：
 
-**并发控制:** 从 `config.json` 读取 `max_concurrent`(默认 5)。
+```bash
+node <插件路径>/scripts/review-pack.mjs --root <项目根> [--depth quick|standard|deep] [--round 1]
+```
 
-**关键原则:**
-- 同波次 worker 在独立 git worktree 中,无冲突
-- 每个 worker 全新 200k 上下文,只读必要输入
-- 协调器保持精简(~15% 上下文),只做依赖分析与派发
-- 失败立即报告,不重试
-- **小活内联,重活派发**——阶段 0 派发决策门是流程第一闸,先过门再编排
+- 评审者 **1 次 `Read` 读完 `review-package.md`**（含过滤噪音后的 `diff -U8`、已扫完的静态 S3/S7/密钥/类型逃逸清单、带 `HEAD` 锚点的 `FRESH` 验证快照）
+- **硬性提速纪律**：禁止全仓爬虫、禁止重复跑 `git diff`、对 `FRESH` 且 `passed` 的测试套件严禁重跑；仅**高置信度 `critical`** 阻断交付，低置信度疑虑记入「待人工确认」
+- `criticals_found` → **单个 Fixer 批量修复全部 critical**（不按条拆多子代理）→ 只重跑受影响验证 → 用 `review-pack.mjs --base <FIX_BASE> --round 2` 生成**增量复审包** → 复审（最多 2 轮）
+- 两轮不收敛 → 停止，报告僵局，交用户决定（人工修复 / WAIVED / 回滚）
 
-**产出:**
+**串行铁律：** 验证与评审严格串行——所有验证命令退出后才派发评审，评审期间不并行跑重型测试。
+
+**产出：**
 - 实际代码
-- `.qiling/planning/build/skeleton-report.md`
+- `.qiling/planning/build/plan.json` 与 `.qiling/planning/build/briefs/<task-id>.md`
+- `.qiling/planning/build/skeleton-report.md`（仅双阶段时）
 - `.qiling/planning/build/fill-report.md`
-- `.qiling/planning/build/verification.md`
+- `.qiling/planning/build/verification.md`（带 `verified_at_commit`）
+- `.qiling/planning/build/review-package.md`（复审时 `review-package-rN.md`）
 - `.qiling/planning/build/review.md`
 - `.qiling/planning/build/waves/<wave-id>-<task>.md`
 
-**下一步:** `/ql-deliver`
+**下一步：** `/ql-deliver`
 </objective>
 
 <execution_context>
@@ -113,5 +107,5 @@ allowed-tools:
 
 <process>
 端到端执行。
-保留所有工作流门控(波次并行、骨架先行、填充、验证、独立评审)。
+保留所有工作流门控（确定性预编译、按需骨架/单阶段波次并行、单次新鲜验证、预打包独立评审）。
 </process>

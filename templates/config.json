@@ -10,6 +10,9 @@
   },
   "build": {
     "skeleton_first": true,
+    "brownfield_single_pass": true,
+    "review_depth": "standard",
+    "batch_same_shape": true,
     "atomic_commits": true,
     "auto_verify": true,
     "stop_on_verify_failure": true
@@ -25,7 +28,7 @@
     "worker_timeout_minutes": 10,
     "worker_retry_count": 1,
     "merge_strategy": "merge",
-    "inline_threshold": 2
+    "inline_threshold": 3
   },
   "ship": {
     "auto_pr": true,

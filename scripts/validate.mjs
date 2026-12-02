@@ -279,8 +279,60 @@ check(existsSync(join(ROOT, 'scripts/docsmap-manifest.mjs')), 'scripts/docsmap-m
 check(existsSync(join(ROOT, 'scripts/migrate.mjs')), 'scripts/migrate.mjs 必须存在(升级迁移引擎)');
 check(existsSync(join(ROOT, 'scripts/flow-verify.mjs')), 'scripts/flow-verify.mjs 必须存在');
 check(existsSync(join(ROOT, 'scripts/jsonschema-check.mjs')), 'scripts/jsonschema-check.mjs 必须存在');
-for (const wf of ['ql-scan.dwf.ts', 'ql-build.dwf.ts', 'ql-deliver.dwf.ts']) {
-  check(existsSync(join(ROOT, 'templates/workflows', wf)), `templates/workflows/${wf} 必须存在(ZCode Dynamic Workflow 模板)`);
+check(existsSync(join(ROOT, 'scripts/build-prep.mjs')), 'scripts/build-prep.mjs 必须存在(构建前确定性预编译)');
+check(existsSync(join(ROOT, 'scripts/review-pack.mjs')), 'scripts/review-pack.mjs 必须存在(评审前确定性预打包与静态预检)');
+check(existsSync(join(ROOT, 'scripts/blast-radius.mjs')), 'scripts/blast-radius.mjs 必须存在(爆炸半径影响面分析,D16)');
+check(existsSync(join(ROOT, 'scripts/change-delta.mjs')), 'scripts/change-delta.mjs 必须存在(增量规格草案与归并引擎,D17)');
+for (const wf of ['ql-scan.dwf.ts', 'ql-build.dwf.ts', 'ql-deliver.dwf.ts', 'ql-add.dwf.ts', 'ql-replace.dwf.ts', 'ql-fix.dwf.ts']) {
+  const wfPath = join(ROOT, 'templates/workflows', wf);
+  check(existsSync(wfPath), `templates/workflows/${wf} 必须存在(ZCode Dynamic Workflow 模板)`);
+  if (!existsSync(wfPath)) continue;
+  const src = readFileSync(wfPath, 'utf8');
+  // 11a. ZCode Dynamic Workflow Facade (§16.2 / §16.3) 静态编译规则校验
+  check(src.startsWith('/* zcode-workflow') && /\nname:\s*\S+/.test(src) && /\ndescription:\s*\S+/.test(src) && /\nwhenToUse:\s*\S+/.test(src),
+    `templates/workflows/${wf} 缺少合法 /* zcode-workflow 元数据头(name/description/whenToUse)`);
+  // 剥离块注释与单行注释后再检查代码调用,避免注释示例误触发或 \s* 回溯误判
+  const codeOnly = src
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '');
+  check(!/\bworld\.read\s*\(/.test(codeOnly),
+    `templates/workflows/${wf} 调用了不存在的 world.read()(官方 Facade 应使用 files.read)`);
+  check(!/^\s*(import|export|declare)\s+/m.test(codeOnly),
+    `templates/workflows/${wf} 不得包含顶层 import/export/declare 语句`);
+  check(!/\b(process|require|__dirname|__filename)\b/.test(codeOnly) && !/\bfetch\s*\(/.test(codeOnly),
+    `templates/workflows/${wf} 不得引用 Node/Web 禁用全局 API(process/require/fetch)`);
+
+  const firstArgIsLiteral = (re) => {
+    let count = 0;
+    for (const m of codeOnly.matchAll(re)) {
+      count++;
+      const ch = m[1];
+      if (ch !== '"' && ch !== "'") return { ok: false, count };
+    }
+    return { ok: true, count };
+  };
+
+  const phaseCheck = firstArgIsLiteral(/\bphase\s*\(\s*(\S)/g);
+  check(phaseCheck.count >= 1, `templates/workflows/${wf} 必须包含至少一个 phase("...") 标记`);
+  check(phaseCheck.ok, `templates/workflows/${wf} 的 phase() 名称必须是编译期字符串字面量(禁止模板字符串或变量)`);
+
+  const runCheck = firstArgIsLiteral(/\bworld\.run\s*\(\s*(\S)/g);
+  check(runCheck.ok, `templates/workflows/${wf} 的 world.run() 第一参数必须是编译期字符串字面量`);
+
+  const artCheck = firstArgIsLiteral(/\bartifact\.(?:file|markdown|chart|table|metrics|board)\s*\(\s*(\S)/g);
+  check(artCheck.ok, `templates/workflows/${wf} 的 artifact.* id 必须是编译期字符串字面量`);
+
+  check(/\breturn\s+/.test(codeOnly),
+    `templates/workflows/${wf} 必须包含最终 return 结果`);
+  // 检查同一文件内字面量 agent("...") 是否重复(动态模板插值除外)
+  const literalAgentNames = [...codeOnly.matchAll(/\bagent\s*\(\s*(["'])([^"'`]+)\1/g)].map(m => m[2]);
+  const seenAgentNames = new Set();
+  for (const name of literalAgentNames) {
+    if (seenAgentNames.has(name)) {
+      errors.push(`templates/workflows/${wf} 存在重复的字面量 subagent 名称: "${name}"`);
+    }
+    seenAgentNames.add(name);
+  }
 }
 
 // 12. 自描述一致性:五处版本号必须一致(0.12→0.14 收尾时 capability.json 曾漏 bump)

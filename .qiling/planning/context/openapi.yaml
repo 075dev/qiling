@@ -55,12 +55,32 @@
 #   - Q: 2026-12-01 add-004 增量?→ A: 集成 ZCode Dynamic Workflow:新增内置模板
 #     templates/workflows/{ql-scan,ql-build,ql-deliver}.dwf.ts,在对应 SKILL 中联动
 #     CreateWorkflow,提供可视化阶段图、实时看板、断点续跑与 world.run 硬门控(D13)
+#   - Q: 2026-12-02 add-005 增量?→ A: ql-build 探索与评审极速化改造:新增零依赖确定性
+#     预编译脚本 /scripts/build-prep(契约切片 + 依赖波次 + manifest 源码映射)与
+#     /scripts/review-pack(过滤噪音 diff 打包 + S3/S7 静态预检 + 新鲜度校验 + 增量复审包);
+#     /commands/ql-build 新增 --single-pass 与 --review-depth 参数,棕地默认单阶段直填,
+#     取消第三次验证协调器,给 ql-reviewer 加禁全仓爬虫/禁重跑新鲜 PASS/低置信度不阻断/
+#     单 Fixer 批修纪律,去掉全局 effort: max(综合 OMO/OMC/SuperPowers/Spec/GSDCore,D14)
+#   - Q: 2026-12-03 add-006 增量?→ A: 三项标杆能力吸收:
+#     (1) 讨论期可视化伴侣(D15):ql_design_panel 支持读取 design-draft.md 与在途 changes/,
+#         新增「讨论伴侣」「在途变更」视图与自动刷新,在 /ql-design 讨论中实时看图拍板;
+#     (2) 爆炸半径分析与构建韧性加固(D16):新增 /scripts/blast-radius(两跳依赖扫描 +
+#         certain/likely/unlikely 分级)接入 /ql-replace 与 /ql-fix;增强 /scripts/build-prep
+#         增加安全续跑门(Safe Resume Gate)、孤儿 worktree 清扫(--reap-orphans)与 429 限流分类;
+#     (3) 增量规格草案 changes/(D17):新增 /scripts/change-delta(create/list/preview/archive),
+#         隔离多任务在途变更并支持交付时确定性归并进主 openapi.yaml,接入 /ql-add / /ql-replace / /ql-deliver / /ql-next
+#   - Q: 2026-12-03 add-007 增量?→ A: 全面适配 ZCode Dynamic Workflow(§16.2/§16.3):
+#     修复 ql-build.dwf.ts 的 world.read→files.read 与字面量 phase() 等编译规范问题,
+#     升级 ql-deliver.dwf.ts / ql-scan.dwf.ts 接入 review-pack/change-delta/工作区洁净度与标准返回结构,
+#     新增 ql-add.dwf.ts / ql-replace.dwf.ts / ql-fix.dwf.ts 三套工作流模板(共 6 套),
+#     在全部 6 个 SKILL 补齐 CreateWorkflow 跨项目绝对路径传参联动,并在 scripts/validate.mjs
+#     落地 9 项 .dwf.ts 编译规则静态门控(D18)
 # ============================================================
 
 openapi: 3.1.0
 info:
   title: 器灵 Zcode 工作流插件(qiling)
-  version: 0.21.0
+  version: 0.24.0
   description: |
     非 HTTP 项目,契约字段按转译表理解(workflows/design.md 步骤 3)。
 
@@ -115,11 +135,13 @@ paths:
   /commands/ql-build:
     post:
       tags: [commands]
-      summary: 波次并行构建——骨架 + 填充 + 验证 + 独立评审
+      summary: 波次并行构建——确定性预编译 + 骨架/单阶段填充 + 单次新鲜验证 + 预打包独立评审
       description: |
-        执行 workflows/build-skeleton.md 与 build-fill.md:主会话派发
-        ql-builder-coordinator → 协调器派发 ql-builder-worker 并行实现 →
-        验证 → ql-reviewer 独立评审。棕地基线下 = 存量不回归 + 契约缺口补齐。
+        执行 workflows/build-skeleton.md、build-fill.md 与 review.md:
+        阶段 0 由 scripts/build-prep.mjs 确定性产出 plan.json 与单任务切片 briefs/;
+        绿地默认骨架先行,棕地或 --single-pass 支持单阶段增量实现;
+        阶段 3 由主会话单次跑完验证并写带 HEAD 锚点的 verification.md(不再冷启第三次协调器);
+        阶段 4 先跑 scripts/review-pack.mjs 预打包过滤 diff 与静态预检,再派 ql-reviewer 评审。
       parameters:
         - name: skeleton-only
           in: query
@@ -129,6 +151,14 @@ paths:
           in: query
           description: 只跑填充阶段(骨架已存在时)
           schema: { type: boolean, default: false }
+        - name: single-pass
+          in: query
+          description: 跳过骨架阶段直接增量实现(棕地项目缺省启用)
+          schema: { type: boolean, default: false }
+        - name: review-depth
+          in: query
+          description: 覆盖独立评审深度档位(quick | standard | deep)
+          schema: { type: string, enum: [quick, standard, deep] }
       responses:
         '200':
           description: 构建完成,STATE.status → reviewed
@@ -568,6 +598,83 @@ paths:
               schema: { $ref: '#/components/schemas/AgentsSummary' }
         '422': { $ref: '#/components/responses/VerifyFailed' }
 
+  /scripts/build-prep:
+    post:
+      tags: [scripts]
+      summary: 构建前确定性预编译(契约解析 → 依赖波次 → 单任务切片 briefs)
+      description: |
+        node scripts/build-prep.mjs [--root <dir>] [--out <dir>]
+        [--max-concurrent <N>] [--single-pass] [--json] [--self-test] ——
+        零依赖确定性解析 openapi.yaml、event-flow.md、decisions.md、
+        package.json 与 .qiling/scan/manifest.json(若存在),一次产出
+        plan.json(任务清单/覆盖矩阵/共享接口/Kahn 波次/验证脚本/基线判定/
+        同形批处理建议)与 briefs/<task-id>.md(单任务自包含切片),消除
+        协调器与 worker 反复冷启动通读大契约与全仓摸索开销(D14)。
+      responses:
+        '200':
+          description: 预编译完成或自测全绿(退出码 0)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BuildPrepSummary' }
+        '422': { $ref: '#/components/responses/VerifyFailed' }
+
+  /scripts/review-pack:
+    post:
+      tags: [scripts]
+      summary: 评审前确定性预打包与静态预检(过滤 diff + S3/S7 扫描 + 新鲜度校验)
+      description: |
+        node scripts/review-pack.mjs [--root <dir>] [--base <sha>] [--head <sha>]
+        [--depth quick|standard|deep] [--round <N>] [--out <file>] [--json]
+        [--self-test] —— 零依赖打包过滤锁文件/规划产物后的 commits + stat +
+        diff(-U8),前置运行 S3(空 catch)/S7(占位残留)/调试与密钥正则预检,
+        核验 verification.md 的 verified_at_commit 是否与 HEAD 一致,自动
+        推荐评审档位,并支持复审轮次(--round >= 2 / --base <FIX_BASE>)
+        产出增量复审包(D14)。
+      responses:
+        '200':
+          description: 评审包生成完成或自测全绿(退出码 0)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewPackSummary' }
+        '422': { $ref: '#/components/responses/VerifyFailed' }
+
+  /scripts/blast-radius:
+    post:
+      tags: [scripts]
+      summary: 爆炸半径影响面分析(两跳依赖扫描 + certain/likely/unlikely 分级)
+      description: |
+        node scripts/blast-radius.mjs --targets <目标逗号分隔> [--root <dir>]
+        [--out <file>] [--json] [--self-test] —— 零依赖跨语言源码扫描,沿符号/
+        路径/re-export 追踪两跳依赖方,确定性分为 certain(直接调用/导入)、
+        likely(传递/同模块消费)、unlikely(同目录或文档提及),输出必测验证
+        清单与 unverified 项(供 /ql-replace 与 /ql-fix 改前摸底与改后证明,D16)。
+      responses:
+        '200':
+          description: 爆炸半径分析完成或自测全绿(退出码 0)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlastRadiusSummary' }
+        '422': { $ref: '#/components/responses/VerifyFailed' }
+
+  /scripts/change-delta:
+    post:
+      tags: [scripts]
+      summary: 增量规格草案引擎(changes/ 多任务隔离 + 冲突预览 + 交付归并主契约)
+      description: |
+        node scripts/change-delta.mjs <create|list|preview|archive> [args]
+        [--root <dir>] [--json] [--self-test] —— 在 .qiling/planning/changes/<id>/
+        管理增量规格草案(meta.json + proposal.md + delta.yaml),支持多需求并行
+        设计与跨变更路径冲突检测,并在 /ql-deliver 交付时通过 archive 确定性
+        归并进主 openapi.yaml 后移入 changes/archive/(D17)。
+      responses:
+        '200':
+          description: 增量草案操作成功或自测全绿(退出码 0)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChangeDeltaSummary' }
+        '409': { $ref: '#/components/responses/BlockedByGate' }
+        '422': { $ref: '#/components/responses/VerifyFailed' }
+
   # ---------- 漂移补录(0.22.0 流程外实施,add-001 补齐;2026-10-10) ----------
   /scripts/migrate-test:
     post:
@@ -609,12 +716,18 @@ paths:
   /mcp-tools/ql_design_panel:
     post:
       tags: [mcp-tools]
-      summary: 打开契约/流程图交互面板(可视化 ql-design 产出)
+      summary: 打开契约/流程图交互面板(支持讨论期可视化伴侣与在途变更视图)
       description: |
         qiling-ui MCP 服务工具(_meta.ui.surface = design 触发面板):
-        读取工作区 .qiling/planning/ 下 openapi.yaml 与 event-flow.md 现算面板数据,
-        返回概要(端点数/流程图数/项目状态)。触发时机:ql-design 冻结或修订后展示、
-        用户要求查看契约/流程图、ql-add 修订后复核。
+        读取工作区 .qiling/planning/ 下 openapi.yaml、event-flow.md、
+        design-draft.md(讨论期可视化草案,D15)与 changes/(在途增量草案,D17),
+        在宿主打开交互面板(支持传入可选 tab: contract|flow|schemas|draft|changes)。
+        适用时机:ql-design 讨论期看图拍板、契约冻结后展示、ql-add/ql-replace 增量复核。
+      parameters:
+        - name: tab
+          in: query
+          description: 建议默认打开的标签页(contract | flow | schemas | draft | changes)
+          schema: { type: string, enum: [contract, flow, schemas, draft, changes] }
       responses:
         '200':
           description: 面板已打开,structuredContent 携带概要
@@ -708,6 +821,9 @@ components:
         contractVersion: { type: string, description: 契约 info.version,未找到契约时为 null }
         endpoints: { type: integer, description: 契约端点数 }
         diagrams: { type: integer, description: 流程图数量 }
+        draftDiagrams: { type: integer, description: 讨论伴侣草稿(design-draft.md)中的图块数 }
+        activeChanges: { type: integer, description: 在途增量草案(changes/)数量 }
+        suggestedTab: { type: string, description: 推荐打开的面板标签页 }
         status: { type: string, description: STATE.md 阶段状态,九值,未找到为 null }
         currentPhase: { type: string, description: STATE.md 当前阶段 }
         dataUri: { type: string, const: 'ql://panel/data.json', description: 面板数据资源 URI }
@@ -744,6 +860,60 @@ components:
         drift: { type: boolean, description: --check 模式下重渲染与磁盘是否漂移;非 check 模式恒 false }
         output_path: { type: string, description: AGENTS.md 路径(--dry-run 时为目标路径且未写盘) }
         dry_run: { type: boolean, description: --dry-run 模式标记;非 dry-run 时省略 }
+
+    BuildPrepSummary:
+      type: object
+      description: /scripts/build-prep 的结构化输出概要
+      required: [plan_path, briefs_dir, task_count, wave_count, dispatch_mode, baseline]
+      properties:
+        plan_path: { type: string, description: 生成的 plan.json 路径 }
+        briefs_dir: { type: string, description: 单任务切片 briefs 目录路径 }
+        task_count: { type: integer, description: 推导出的总任务数(端点 + 事件) }
+        wave_count: { type: integer, description: Kahn 拓扑排序划分的波次数 }
+        dispatch_mode: { type: string, enum: [inline, orchestrated], description: 基于 inline_threshold 的派发模式建议 }
+        baseline: { type: string, enum: [greenfield, brownfield], description: 探测到的实现基线 }
+        single_pass: { type: boolean, description: 是否推荐/启用单阶段直接实现 }
+        shared_interfaces: { type: array, items: { type: string }, description: 被 ≥2 任务消费的共享 schema/接口 }
+        detected_scripts: { type: array, items: { type: string }, description: 从 package.json 探测到的验证命令 }
+
+    ReviewPackSummary:
+      type: object
+      description: /scripts/review-pack 的结构化输出概要
+      required: [package_path, base_sha, head_sha, depth, source_files_count, verification_freshness]
+      properties:
+        package_path: { type: string, description: 生成的评审包 Markdown 路径 }
+        base_sha: { type: string, description: Diff 起点提交 }
+        head_sha: { type: string, description: Diff 终点提交 }
+        round: { type: integer, description: 评审轮次(>=2 表示增量复审包) }
+        depth: { type: string, enum: [quick, standard, deep], description: 最终生效的评审档位 }
+        source_files_count: { type: integer, description: 过滤噪音后的源码变更文件数 }
+        excluded_files_count: { type: integer, description: 自动排除的锁文件/构建产物/规划文档数 }
+        static_findings_count: { type: integer, description: 静态预检(S3/S7/调试/密钥)命中总数 }
+        verification_freshness: { type: string, enum: [FRESH, STALE, MISSING], description: verification.md 相对 HEAD 的新鲜度 }
+
+    BlastRadiusSummary:
+      type: object
+      description: /scripts/blast-radius 的结构化输出概要
+      required: [targets, certain_count, likely_count, unlikely_count, scanned_files]
+      properties:
+        targets: { type: array, items: { type: string }, description: 分析的目标符号/路径/端点清单 }
+        scanned_files: { type: integer, description: 扫描的源码文件总数 }
+        certain_count: { type: integer, description: 直接依赖/调用的文件数 }
+        likely_count: { type: integer, description: 传递依赖或同模型消费的文件数 }
+        unlikely_count: { type: integer, description: 同目录或文档注释提及的文件数 }
+        unverified_checks: { type: array, items: { type: string }, description: 建议执行以实证无破坏的验证命令 }
+
+    ChangeDeltaSummary:
+      type: object
+      description: /scripts/change-delta 的结构化输出概要
+      required: [action]
+      properties:
+        action: { type: string, enum: [create, list, preview, archive], description: 执行的操作类型 }
+        change_id: { type: string, description: 目标增量变更 ID }
+        status: { type: string, description: 变更状态(draft | building | verified | archived) }
+        conflicts: { type: array, items: { type: string }, description: 与其他在途变更的路径冲突清单 }
+        active_changes: { type: array, items: { type: object }, description: 当前在途变更列表 }
+        version_transition: { type: string, description: 归并前后主契约版本变化 }
 
     Error:
       type: object
@@ -791,6 +961,9 @@ components:
           type: object
           properties:
             skeleton_first: { type: boolean }
+            brownfield_single_pass: { type: boolean, default: true, description: 棕地基线跳过骨架阶段直接增量实现 }
+            review_depth: { type: string, enum: [quick, standard, deep], default: standard, description: 默认独立评审深度 }
+            batch_same_shape: { type: boolean, default: true, description: 允许同形小任务合批派发 }
             atomic_commits: { type: boolean }
             auto_verify: { type: boolean }
             stop_on_verify_failure: { type: boolean }

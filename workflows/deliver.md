@@ -64,6 +64,13 @@ git status --short | grep -q . && {
   echo "错误: 工作区有未提交变更。请先提交。"
   exit 1
 }
+
+# 在途增量变更归档门(D17):若 .qiling/planning/changes/ 存在待归档的本次变更草案,
+# 先确定性预览并归并进主 openapi.yaml,移入 changes/archive/ 后提交再推送
+node <插件路径>/scripts/change-delta.mjs list --root . 2>/dev/null || true
+# 若命中本次要交付的 <change-id>:
+#   node <插件路径>/scripts/change-delta.mjs preview <change-id> --root .
+#   node <插件路径>/scripts/change-delta.mjs archive <change-id> --root .
 ```
 
 ## 步骤 2: 呈现交付信息,确认收尾方式

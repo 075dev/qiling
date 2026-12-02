@@ -132,6 +132,28 @@ tr.req td:first-child { font-weight: 600; }
 .error-card h2 { color: #e03131; }
 code.inline { background: var(--code-bg); border-radius: 4px; padding: 0 5px; font-size: 11.5px; }
 
+/* 讨论伴侣与在途变更(D15/D17) */
+.btn-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.draft-banner { border-left: 3px solid var(--accent); }
+.draft-question { font-weight: 600; margin: 6px 0 0; }
+.draft-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.option-card h3 { font-size: 13px; margin: 0 0 6px; color: var(--accent); }
+.option-notes { margin: 0; padding-left: 16px; font-size: 12px; }
+.change-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.change-id { font-weight: 700; font-size: 13px; }
+.change-title { font-weight: 600; margin-bottom: 4px; }
+.change-type-add { background: #2f9e44; }
+.change-type-replace { background: #e8890c; }
+.st-draft { background: #667085; }
+.st-building { background: #4c6ef5; }
+.delta-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
+.delta-tag { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; color: #fff; font-family: ui-monospace, Consolas, monospace; }
+.delta-add { background: #2f9e44; }
+.delta-mod { background: #4c6ef5; }
+.delta-dep { background: #e8890c; }
+.delta-rem { background: #e03131; }
+.conflict-box { margin-top: 8px; padding: 6px 10px; border-radius: 6px; border: 1px solid #e03131; color: #e03131; font-size: 12px; }
+
     </style>
   </head>
   <body>
@@ -2965,7 +2987,7 @@ globalThis["mermaid"] = globalThis.__esbuild_esm_mermaid_nm["mermaid"].default;
   // ---------- 状态 ----------
   var state = {
     data: null,
-    tab: 'contract',        // contract | flow | schemas
+    tab: 'contract',        // contract | flow | schemas | draft | changes
     selectedOp: new Set(),  // "method path"
     expandedDiagrams: new Set(),
     tagFilter: null,
@@ -2973,7 +2995,10 @@ globalThis["mermaid"] = globalThis.__esbuild_esm_mermaid_nm["mermaid"].default;
     theme: 'light',
     loading: true,
     error: null,
+    autoRefresh: false,
+    lastFingerprint: '',
   };
+  var pollTimer = null;
 
   // ---------- 小工具 ----------
   function h(tag, attrs) {
@@ -3415,11 +3440,143 @@ globalThis["mermaid"] = globalThis.__esbuild_esm_mermaid_nm["mermaid"].default;
     return box;
   }
 
+  // ---------- 讨论伴侣视图(D15) ----------
+  function draftView() {
+    var dr = state.data.draft || { found: false, options: [], diagrams: [] };
+    var box = h('div', {});
+    if (!dr.found) {
+      box.appendChild(placeholderCard('🎨', '暂无讨论伴侣草稿', [
+        '在 /ql-design 讨论架构、状态机或方案对比时,器灵会将可视草稿写入 .qiling/planning/context/design-draft.md。',
+        '开启顶栏「自动刷新」即可在对话中实时看图拍板。',
+      ]));
+      return box;
+    }
+    var head = h('div', { class: 'card draft-banner' });
+    head.appendChild(h('h2', { text: dr.title || '讨论期可视化伴侣' }));
+    if (dr.topic) head.appendChild(h('div', { class: 'sub muted', text: '主题: ' + dr.topic + (dr.updatedAt ? ' · 更新: ' + dr.updatedAt : '') }));
+    if (dr.question) head.appendChild(h('p', { class: 'draft-question', text: '当前决策点: ' + dr.question }));
+    box.appendChild(head);
+
+    if (dr.options && dr.options.length) {
+      var grid = h('div', { class: 'draft-options' });
+      dr.options.forEach(function (opt) {
+        var card = h('div', { class: 'card option-card' });
+        card.appendChild(h('h3', { text: opt.title }));
+        if (opt.notes && opt.notes.length) {
+          var ul = h('ul', { class: 'option-notes' });
+          opt.notes.forEach(function (n) { ul.appendChild(h('li', { text: n.replace(/^[-*]\s+/, '') })); });
+          card.appendChild(ul);
+        }
+        grid.appendChild(card);
+      });
+      box.appendChild(grid);
+    }
+
+    if (dr.diagrams && dr.diagrams.length) {
+      dr.diagrams.forEach(function (d, i) {
+        var card = h('div', { class: 'diagram-card' });
+        var key = 'draft-' + i;
+        var headRow = h('div', { class: 'diagram-head' },
+          h('h3', { text: d.title }),
+          h('span', { class: 'dtype', text: d.type }));
+        var srcBtn = h('button', { class: 'link-btn', text: state.expandedDiagrams.has(key) ? '收起源码' : '查看源码' });
+        srcBtn.addEventListener('click', function () {
+          if (state.expandedDiagrams.has(key)) state.expandedDiagrams.delete(key); else state.expandedDiagrams.add(key);
+          rerender();
+        });
+        headRow.appendChild(srcBtn);
+        card.appendChild(headRow);
+        var body = h('div', { class: 'diagram-body' });
+        body.appendChild(h('div', { class: 'placeholder', text: '渲染中…' }));
+        card.appendChild(body);
+        if (state.expandedDiagrams.has(key)) card.appendChild(h('pre', { text: d.code }));
+        box.appendChild(card);
+        setTimeout(function () { renderDiagram(body, d, 'draft-' + i); }, 0);
+      });
+    }
+    return box;
+  }
+
+  // ---------- 在途变更视图(D17) ----------
+  function changesView() {
+    var list = state.data.changes || [];
+    var box = h('div', {});
+    if (!list.length) {
+      box.appendChild(placeholderCard('📦', '暂无在途增量变更', [
+        '使用 /ql-add 或 /ql-replace 并在 .qiling/planning/changes/ 创建增量草案后,这里会集中展示所有在途变更与路径冲突。',
+      ]));
+      return box;
+    }
+    list.forEach(function (ch) {
+      var card = h('div', { class: 'card' });
+      var titleRow = h('div', { class: 'change-head' },
+        h('span', { class: 'badge change-type-' + esc(ch.type), text: ch.type === 'replace' ? 'REPLACE' : 'ADD' }),
+        h('span', { class: 'mono change-id', text: ch.id }),
+        h('span', { class: 'badge st-' + esc(ch.status), text: ch.status }),
+        ch.versionBump ? h('span', { class: 'dtype', text: 'bump:' + ch.versionBump }) : null,
+        ch.targetChapter ? h('span', { class: 'st-note', text: '落点:' + ch.targetChapter }) : null);
+      card.appendChild(titleRow);
+      if (ch.title && ch.title !== ch.id) card.appendChild(h('div', { class: 'change-title', text: ch.title }));
+      if (ch.proposalSummary) card.appendChild(h('p', { class: 'muted', text: ch.proposalSummary }));
+
+      var deltaList = [
+        ['ADDED', 'delta-add', ch.addedPaths],
+        ['MODIFIED', 'delta-mod', ch.modifiedPaths],
+        ['DEPRECATED', 'delta-dep', ch.deprecatedPaths],
+        ['REMOVED', 'delta-rem', ch.removedPaths],
+      ];
+      deltaList.forEach(function (entry) {
+        if (!entry[2] || !entry[2].length) return;
+        var row = h('div', { class: 'delta-group' }, h('span', { class: 'delta-tag ' + entry[1], text: entry[0] }));
+        entry[2].forEach(function (p) { row.appendChild(h('code', { class: 'inline mono', text: p })); });
+        card.appendChild(row);
+      });
+
+      if (ch.conflicts && ch.conflicts.length) {
+        var warn = h('div', { class: 'conflict-box' });
+        warn.appendChild(h('strong', { text: '⚠️ 路径冲突: ' }));
+        warn.appendChild(h('span', { text: ch.conflicts.join('；') }));
+        card.appendChild(warn);
+      }
+      box.appendChild(card);
+    });
+    return box;
+  }
+
   // ---------- 整体渲染 ----------
   function statusBadge(st) {
     if (!st) return null;
     var label = { discussing: '讨论中', discussed: '已冻结', skeleton_complete: '骨架完成', verified: '验证通过', verification_failed: '验证失败', reviewed: '评审通过', gaps: '契约缺口', blocked: '受阻', shipped: '已交付' }[st] || st;
     return h('span', { class: 'badge st-' + esc(st), text: label });
+  }
+
+  function dataFingerprint(d) {
+    if (!d) return '';
+    return JSON.stringify({
+      c: d.contract && d.contract.found ? [d.contract.version, (d.contract.operations || []).length] : null,
+      f: d.flow && d.flow.found ? (d.flow.diagrams || []).map(function (x) { return x.code.length; }) : null,
+      dr: d.draft && d.draft.found ? [d.draft.question, (d.draft.options || []).length, (d.draft.diagrams || []).map(function (x) { return x.code; })] : null,
+      ch: d.changes || [],
+      st: d.state && d.state.status,
+    });
+  }
+
+  function setAutoRefresh(enabled) {
+    state.autoRefresh = Boolean(enabled);
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    if (state.autoRefresh) {
+      pollTimer = setInterval(function () {
+        loadData().then(function (next) {
+          if (!next) return;
+          var fp = dataFingerprint(next);
+          if (fp !== state.lastFingerprint) {
+            state.lastFingerprint = fp;
+            state.data = next;
+            render();
+          }
+        }).catch(function () { /* 轮询容错 */ });
+      }, 3000);
+    }
   }
 
   function topbar() {
@@ -3431,9 +3588,21 @@ globalThis["mermaid"] = globalThis.__esbuild_esm_mermaid_nm["mermaid"].default;
     if (d) {
       if (d.contract.found) subs.push(d.contract.operations.length + ' 端点');
       if (d.flow.found) subs.push(d.flow.diagrams.length + ' 流程图');
+      if (d.draft && d.draft.found) subs.push('草稿 ' + (d.draft.diagrams || []).length + ' 图');
+      if (d.changes && d.changes.length) subs.push(d.changes.length + ' 在途变更');
       if (d.workspace) subs.push(d.workspace.split(/[\\/]/).pop());
     }
     bar.appendChild(h('span', { class: 'sub', text: subs.join(' · ') }));
+    var autoBtn = h('button', {
+      class: 'btn' + (state.autoRefresh ? ' btn-active' : ''),
+      text: state.autoRefresh ? '自动刷新:开' : '自动刷新:关',
+      title: '讨论期开启后每 3 秒自动同步草稿与契约变化',
+    });
+    autoBtn.addEventListener('click', function () {
+      setAutoRefresh(!state.autoRefresh);
+      rerender();
+    });
+    bar.appendChild(autoBtn);
     var refresh = h('button', { class: 'btn', text: '刷新' });
     refresh.addEventListener('click', function () { boot(); });
     bar.appendChild(refresh);
@@ -3441,12 +3610,15 @@ globalThis["mermaid"] = globalThis.__esbuild_esm_mermaid_nm["mermaid"].default;
   }
 
   function tabs() {
+    var d = state.data || {};
     var bar = h('div', { class: 'tabs' });
-    [
-      ['contract', '契约'],
-      ['flow', '流程图'],
-      ['schemas', 'Schemas'],
-    ].forEach(function (t) {
+    var items = [];
+    if (d.draft && d.draft.found) items.push(['draft', '讨论伴侣(' + (d.draft.diagrams || []).length + ')']);
+    items.push(['contract', '契约']);
+    items.push(['flow', '流程图']);
+    items.push(['schemas', 'Schemas']);
+    if (d.changes && d.changes.length) items.push(['changes', '在途变更(' + d.changes.length + ')']);
+    items.forEach(function (t) {
       var b = h('button', { class: 'tab' + (state.tab === t[0] ? ' active' : ''), text: t[1] });
       b.addEventListener('click', function () {
         state.tab = t[0];
@@ -3472,7 +3644,7 @@ globalThis["mermaid"] = globalThis.__esbuild_esm_mermaid_nm["mermaid"].default;
     document.title = '器灵契约面板';
 
     if (state.loading) {
-      app.appendChild(placeholderCard('⏳', '正在读取契约面板数据…', ['从当前工作区 .qiling/planning/ 读取 openapi.yaml 与 event-flow.md']));
+      app.appendChild(placeholderCard('⏳', '正在读取契约面板数据…', ['从当前工作区 .qiling/planning/ 读取 openapi.yaml、event-flow.md 与讨论伴侣草稿']));
       return;
     }
     if (state.error) {
@@ -3484,18 +3656,26 @@ globalThis["mermaid"] = globalThis.__esbuild_esm_mermaid_nm["mermaid"].default;
       return;
     }
     var d = state.data;
-    if (!d.contract.found && !d.flow.found) {
+    var hasAny = Boolean(
+      (d.contract && d.contract.found)
+      || (d.flow && d.flow.found)
+      || (d.draft && d.draft.found)
+      || (d.changes && d.changes.length)
+    );
+    if (!hasAny) {
       app.appendChild(topbar());
       app.appendChild(placeholderCard('🧭', '未找到器灵规划工件', [
-        '当前工作区未发现 .qiling/planning/context/openapi.yaml 或 event-flow.md(兼容旧 .planning/ 布局)。',
-        '先运行 /ql-design 产出契约与事件流程图,之后刷新本面板即可。',
+        '当前工作区未发现 .qiling/planning/context/openapi.yaml、event-flow.md 或 design-draft.md。',
+        '先运行 /ql-design 产出契约、流程图或讨论伴侣草稿,之后刷新本面板即可。',
       ]));
       return;
     }
 
     app.appendChild(topbar());
     app.appendChild(tabs());
-    if (state.tab === 'contract') app.appendChild(contractView());
+    if (state.tab === 'draft') app.appendChild(draftView());
+    else if (state.tab === 'changes') app.appendChild(changesView());
+    else if (state.tab === 'contract') app.appendChild(contractView());
     else if (state.tab === 'flow') app.appendChild(flowView());
     else app.appendChild(schemasView());
 
@@ -3515,8 +3695,13 @@ globalThis["mermaid"] = globalThis.__esbuild_esm_mermaid_nm["mermaid"].default;
     state.error = null;
     render();
     loadData().then(function (data) {
-      state.data = data || { contract: { found: false }, flow: { found: false }, state: { found: false } };
+      state.data = data || { contract: { found: false }, flow: { found: false }, draft: { found: false, options: [], diagrams: [] }, changes: [], state: { found: false } };
+      state.lastFingerprint = dataFingerprint(state.data);
+      if (state.data.suggestedTab) state.tab = state.data.suggestedTab;
       try { if (zc && zc.widgetState && zc.widgetState.tab) state.tab = zc.widgetState.tab; } catch (e) { /* 忽略 */ }
+      if (state.data.draft && state.data.draft.found && !state.autoRefresh) {
+        setAutoRefresh(true);
+      }
       state.loading = false;
       applyTheme();
       render();

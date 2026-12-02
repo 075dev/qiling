@@ -127,8 +127,8 @@ const moduleDetails = await Promise.all(
       "module-progress",
     );
     const analyst = agent(
-      `模块分析员·${mod.name}`,
-      "你是严谨的代码分析员。只读源码，不修改任何文件。所有 evidence 必须是你亲眼读到的真实相对路径与有效行号，严禁猜测行号。请用中文回答。",
+      `模块分析员·${mod.name}(${mod.id})`,
+      "你是严谨的代码分析员。只读源码，不修改任何文件。所有 evidence 必须是你亲眼读到的真实相对路径与有效行号，严禁猜测行号。若某目录不可读或结构无法归类，请直接升级说明。请用中文回答。",
     );
     const detail = await analyst.ask<ModuleDetail>(
       `请深入阅读目录 "${mod.path}" 下的核心源码，拆解模块 "${mod.id}"（${mod.name}：${mod.hint}）的：\n` +
@@ -195,7 +195,7 @@ let gatePassed = false;
 let fixRounds = 0;
 let lastOutput = "";
 for (let round = 1; round <= 3; round++) {
-  const check = await world.run("node", runArgs);
+  const check = await world.run("node", runArgs, { output: { tail: 32_768 } });
   if (check.exitCode === 0) {
     gatePassed = true;
     lastOutput = check.stdout.trim();
@@ -239,6 +239,7 @@ return {
   conclusion: gatePassed
     ? `跨语言解析完成：共拆解 ${moduleDetails.length} 个模块、${totalFeatures} 个功能域与 ${totalApis} 条 API，文档树已生成并通过全部实盘门控（自动修复 ${fixRounds} 轮）。`
     : `拆解已完成，但 3 轮自动修复后 docsmap 门控仍未通过。`,
+  findings: [],
   verified: gatePassed ? [`node ${runArgs.join(" ")} 退出码 0`] : [],
   notCovered: gatePassed ? [] : ["docsmap 实盘门控未通过，需人工核查 manifest.json"],
 };

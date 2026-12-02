@@ -5,6 +5,39 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.26.0] - 2026-12-03
+
+### 跨语言扫描、构建评审极速化、标杆能力吸收与 ZCode Dynamic Workflow 全面适配(replace-001 + add-004 ~ add-007)
+
+**背景:** 围绕三个核心目标完成一轮集中演进:(1) 打破 `ql-scan` 仅限 Node.js 的生态边界;(2) 解决实测中 `ql-build` 开工前探索与完工后评审耗时极长的痛点;(3) 综合调研 OMO / OMC / SuperPowers / Spec(Spec-Kit & OpenSpec) / GSDCore 并将核心工程能力与 ZCode Dynamic Workflow 深度内化到器灵零依赖体系中。
+
+### 新增
+
+- **跨语言通用项目解析两段式架构(replace-001,D12)**:`/ql-scan` 升级为「阶段 A:AI 跨语言通读拆解 `.qiling/scan/manifest.json` → 阶段 B:`scripts/docsmap.mjs --manifest` 确定性 Schema 校验 + 实盘 `file:line` 证据门控 + 渲染文档树与密钥扫描」;旧静态正则扫描降级为无 manifest 时的 deprecated 兜底。
+- **构建前确定性预编译 `scripts/build-prep.mjs`(add-005 & add-006,D14 / D16)**:零依赖纯 Node ESM 一次性解析 `openapi.yaml`、`event-flow.md`、`decisions.md`、`constitution.md`、`package.json` 与 `.qiling/scan/manifest.json`,百毫秒级产出 `plan.json`(覆盖矩阵/共享接口/Kahn 拓扑波次/同形 LIGHT 批处理候选/验证脚本/基线判定)与单任务切片 `briefs/<task-id>.md`;内置 **Safe Resume Gate**(比对 git 提交与波次报告防崩溃后重复派发)、**孤儿 Worktree 自动清扫**(`--reap-orphans`)与 **429/限流失败分类器**(`classifyFailure` / `--classify-error`)。npm scripts:`build:prep` / `build:prep:test`(20 项断言)。
+- **评审前确定性预打包与静态预检 `scripts/review-pack.mjs`(add-005,D14)**:自动过滤锁文件/构建产物/规划中间报告,打包 `commits` + `--stat` + `git diff -U8` 为单文件 `review-package.md`;前置完成 S3(空 catch)/S7(占位残留,智能排除 HTML/CSS `placeholder` 误报)/硬编码密钥/类型逃逸静态预检;校验 `verification.md` 的 `verified_at_commit` 相对 `HEAD` 新鲜度(`FRESH/STALE/MISSING`);支持 `quick / standard / deep` 三档自动定档(安全与核心架构路径强制升档 `deep`)及 `FIX_BASE..HEAD` 增量复审包。npm scripts:`review:pack` / `review:pack:test`(13 项断言)。
+- **爆炸半径两跳影响面分析 `scripts/blast-radius.mjs`(add-006,D16)**:零依赖跨语言源码两跳扫描(沿导出/re-export 多追一跳),将受影响文件分级为 `certain / likely / unlikely` 并输出 `unverified` 验证清单;接入 `/ql-replace`(步骤 0 必做)与 `/ql-fix`(公共符号/跨文件修复前预估)。npm scripts:`blast` / `blast:test`(11 项断言)。
+- **增量规格草案与归并引擎 `scripts/change-delta.mjs`(add-006,D17)**:在 `.qiling/planning/changes/<id>/` 隔离管理多任务在途变更(`meta.json` + `proposal.md` + `delta.yaml`),提供 `create / list / preview / archive` 四命令,支持跨变更路径冲突检测、2 分钟审阅与 `/ql-deliver` 交付时确定性归并进主 `openapi.yaml`(自动版本递增、`removed_paths` 强制 major、备份原契约并移入 `changes/archive/`)。npm scripts:`change` / `change:test`(16 项断言)。
+- **讨论期可视化伴侣与在途变更视图(add-006,D15)**:升级 `mcp/server.mjs` 与 `ui/src/panel.js` / `panel.css`(重构建 `ui/panel.html`),`ql_design_panel` 新增可选 `tab` 参数并解析 `design-draft.md` 与 `changes/`,面板新增「讨论伴侣」「在途变更」标签页及 3s 内容指纹自动刷新开关;`/ql-design` 建立按题分流规则(文字留终端,架构/状态机/方案对比推面板看图拍板)。
+- **ZCode Dynamic Workflow 全链路 6 套工作流模板(add-004 & add-007,D13 / D18)**:内置 `templates/workflows/{ql-scan,ql-build,ql-deliver,ql-add,ql-replace,ql-fix}.dwf.ts` 六套模板,全部严格对齐官方 `dynamic-workflows` Facade(§16.2/§16.3),并在对应 6 个 `SKILL.md` 声明 `CreateWorkflow` 跨项目绝对路径传参联动;`scripts/validate.mjs` 新增 9 项 `.dwf.ts` 静态编译规则门控。
+
+### 改进
+
+- **`/ql-build` 探索与评审全链路提速(D14)**:移除 `skills/ql-build` 全局 `effort: max`;新增 `--single-pass`(棕地默认单阶段直填,跳过独立骨架往返)与 `--review-depth=quick|standard|deep`;取消第三次验证协调器冷启动,改为同一 `HEAD` 单次新鲜验证;worker 严禁全量 `cat openapi.yaml`,改为 1 次 `Read` 读 `briefs/*.md` + Read 预算约束;评审者 1 次读包 + 禁全仓爬虫 + FRESH 绿灯禁重跑 + 置信度分级与批准偏置 + 单 Fixer 批修 + 增量复审包;`templates/config.json` 与 `config-schema.json` 同步 `brownfield_single_pass`、`review_depth`、`batch_same_shape` 并调优默认 `inline_threshold: 3`。
+- **`/ql-next` 与 `/ql-deliver` 联动增强**:`/ql-next` 盘点在途 `changes/` 冲突与孤儿 worktree 清扫指引;`/ql-deliver` 交付前衔接 `change-delta.mjs` 归并归档。
+
+### 契约与决策
+
+- 契约 `openapi.yaml`:`0.19.0` → **`0.24.0`**(30 → **34 端点**,16 Schema):新增 `/scripts/build-prep`、`/scripts/review-pack`、`/scripts/blast-radius`、`/scripts/change-delta` 及对应 Summary Schema,增强 `/commands/ql-build` 与 `/mcp-tools/ql_design_panel`。
+- 决策账本 `decisions.md`:append-only 追加 **D12 ~ D18**(共 18 条 active)。
+
+### 验证
+
+- `npm run validate` 0 错误 / 0 警告(含 6 套 `.dwf.ts` 9 项编译规则静态门控与五处版本 0.26.0 一致性)
+- 四套新脚本自测全绿:`build:prep:test`(20/20)、`review:pack:test`(13/13)、`blast:test`(11/11)、`change:test`(16/16)
+- `npm run verify:ui` 38/38 全绿(含 `ql_design_panel({ tab: "draft" })` 与 `draftDiagrams / activeChanges` 断言)
+- `npm run verify:flow`(25/25)、`verify:schema`、`chapter:render`(10/10)、`docsmap:check`、`docsmap:test`(9/9)、`migrate:test`(22/22)、`agents:test`(21/21) 与 `node scripts/agents.mjs --check` 零漂移全绿
+
 ## [0.25.1] - 2026-11-02
 
 ### 修复轮:发版自检链、宪法 C7 口径、文档漂移与构建安全网(fix-001)

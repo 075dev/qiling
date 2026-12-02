@@ -97,6 +97,11 @@ test -f .qiling/planning/config.json || cp <插件目录>/templates/config.json 
 
 **用 `AskUserQuestion` 分轮提问。**
 
+**讨论期可视化伴侣（按题分流，D15，借鉴 SuperPowers Visual Companion）：**
+- **留在终端**：需求范围、字段定义、术语澄清、纯文字权衡 → 直接 `AskUserQuestion`。
+- **推到面板看图拍板**：架构组件关系、事件流转时序、状态机转换、A/B 多方案流程对比 → 先将草稿写入 `.qiling/planning/context/design-draft.md`（frontmatter 含 `title / topic / question`，正文用 `### 方案 A/B` 对比卡 + ` ```mermaid ` 图块），立刻调用 MCP 工具 `ql_design_panel({ tab: "draft" })` 在宿主展示（面板开启自动刷新，每次修订 `design-draft.md` 都会实时更新），用户看图后再拍板。
+- 契约冻结通过后，正式图落入 `event-flow.md`，删除临时 `design-draft.md` 并可切到 `contract` / `flow` 标签页复核。
+
 ### 主题 1: 用户旅程与核心场景
 
 > 谁会调用这个 API?他们的关键场景是什么?

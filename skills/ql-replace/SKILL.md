@@ -10,6 +10,7 @@ allowed-tools:
   - Glob
   - Grep
   - Agent
+  - CreateWorkflow
   - TodoWrite
   - AskUserQuestion
 ---
@@ -18,6 +19,7 @@ allowed-tools:
 **Zcode:**
 - 增量构建复用 `Agent(subagent_type="ql-builder-coordinator", ...)`,任务范围 = 新端点 + 旧端点处置 + 调用方引用改写
 - 定位/策略有歧义时用 `AskUserQuestion`;不可用时按 Never-Ask 降级:取证据最强的单一匹配;策略默认 deprecated(永远不为用户默认选择 remove)
+- **ZCode Dynamic Workflow 联动**：当用户显式要求使用工作流（如“用工作流跑 `/ql-replace`”）时，调用 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-replace.dwf.ts", args: { targets, requirement, changeId, testCmd, blastScript: "<插件路径>/scripts/blast-radius.mjs", reviewPackScript: "<插件路径>/scripts/review-pack.mjs", changeDeltaScript: "<插件路径>/scripts/change-delta.mjs" } })`，启用爆炸半径两跳依赖表、全量回归硬门控与旧痕迹残留专项评审
 </runtime_note>
 
 <context>
@@ -40,9 +42,9 @@ allowed-tools:
 <objective>
 **用新实现置换既有功能**,防范"加新不留旧账"和"替换不留痕":
 
-1. **定位** —— 契约/章节证据 + **调用方引用面清单**(workflows/skills/commands/agents/代码/测试中对旧功能的全部引用,替换特有,必做)
+1. **定位 + 爆炸半径分析（D16）** —— 契约/章节证据 + 运行 `node <插件路径>/scripts/blast-radius.mjs --targets <旧端点/符号>` 产出两跳 `certain / likely / unlikely` 依赖清单与 `unverified` 验证清单（替代零散 grep，作为调用方改写与回归验证验收依据）
 2. **冻结** —— 新行为契约面 + 替换策略一起过冻结门(歧义度 ≤ 0.2);策略影响契约版本(deprecated = minor,remove = major)
-3. **补契约** —— 新端点/事件就地写入 openapi.yaml + event-flow.md;旧端点按策略处置(deprecated 标记 + 指向替代物,或 remove 删除定义);决策追加/取代 decisions.md
+3. **补契约（支持 `changes/` 增量草案隔离或就地修订，D17）** —— 推荐先用 `node <插件路径>/scripts/change-delta.mjs create <slug> --type replace --strategy <deprecated|remove>` 建立隔离替换草案并 `preview` 查冲突（可用 `ql_design_panel({ tab: "changes" })` 复核），交付时随 `/ql-deliver` 归并进主 `openapi.yaml`；单任务也可直接就地修订；决策追加/取代 `decisions.md`
 4. **增量构建** —— 新端点实现 + 旧端点处置 + 调用方引用改写**同一批次**;旧测试随替换改写,禁止新旧双跑
 5. **验证 + 评审** —— 全量回归 + `ql-reviewer` 三结论;替换专项:孤儿引用/文档残留/测试残留/deprecated 指向正确性
 6. **更新章节** —— 正文改写为新实现的教学内容(功能章节制:正文永远最新态),演进史附录追加;索引同步

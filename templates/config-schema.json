@@ -32,6 +32,22 @@
       "required": ["skeleton_first", "atomic_commits", "auto_verify"],
       "properties": {
         "skeleton_first": { "type": "boolean" },
+        "brownfield_single_pass": {
+          "type": "boolean",
+          "default": true,
+          "description": "棕地(spec-as-is)项目默认跳过骨架阶段直接单阶段增量实现,省掉一整轮波次往返"
+        },
+        "review_depth": {
+          "type": "string",
+          "enum": ["quick", "standard", "deep"],
+          "default": "standard",
+          "description": "独立评审默认深度档位(安全/核心架构路径仍自动升档 deep)"
+        },
+        "batch_same_shape": {
+          "type": "boolean",
+          "default": true,
+          "description": "允许将同路径前缀/同模块的多个机械小任务合并为单张任务卡派发"
+        },
         "atomic_commits": { "type": "boolean" },
         "auto_verify": { "type": "boolean" },
         "stop_on_verify_failure": { "type": "boolean" }
@@ -55,7 +71,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 10,
-          "default": 2,
+          "default": 3,
           "description": "内联阈值:任务数 ≤ 此值时构建/验证在主对话内联执行,不派发协调器(0 = 总是派发)。省子代理冷启动开销,保主对话 prompt cache"
         }
       }

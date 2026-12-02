@@ -2,40 +2,40 @@
 step: build-skeleton
 points: build:skeleton:pre, build:skeleton:post
 agent-roles: ql-builder-coordinator, ql-builder-worker
-produces: skeleton code, skeleton-report.md, 波次报告
-consumes: openapi.yaml, event-flow.md, decisions.md(若存在)
+produces: plan.json, briefs/, skeleton code(双阶段时), skeleton-report.md, 波次报告
+consumes: openapi.yaml, event-flow.md, decisions.md(若存在), manifest.json(若存在)
 -->
 
 <purpose>
-**Walking Skeleton 骨架构建 —— 波次并行执行**
+**构建前置预编译 + Walking Skeleton 骨架构建 —— 确定性前置、按需单阶段、波次并行**
 
-协调器分析 OpenAPI 契约推导依赖 → 划分波次 → 并行派发 worker(每个端点/事件一个,Git Worktree 隔离)→ 合并 → 验证连通性。
+先运行 `scripts/build-prep.mjs` 一次产出 `plan.json` 与单任务切片 `briefs/`；棕地或 `--single-pass` 直接跳过骨架进入 `build-fill.md`；绿地双阶段则消费 `plan.json` 按波次并行派发 worker 产出骨架。
 </purpose>
 
 <available_agent_types>
-- **ql-builder-coordinator** —— 协调器,保持精简,只做依赖分析与派发
-- **ql-builder-worker** —— Worker,负责单个端点/事件的实现,全新 200k 上下文
+- **ql-builder-coordinator** —— 协调器，消费 `plan.json`，只做派发、合并与波次门控
+- **ql-builder-worker** —— Worker，只读单任务 `briefs/<task-id>.md`，Git Worktree 隔离
 </available_agent_types>
 
 <runtime_compatibility>
-**子智能体派发(宿主上下文可用性矩阵):**
+**子智能体派发（宿主上下文可用性矩阵）：**
 
 | 派发者上下文 | 可派发 | 说明 |
 |--------------|--------|------|
-| 主会话 | ql-builder-coordinator、ql-reviewer | 编排模式入口;独立评审直接从主会话派 |
-| 协调器(子代理) | ql-builder-worker | **当且仅当宿主把该类型暴露给子代理上下文**——部分宿主只在主会话暴露子代理类型,子代理不继承 |
-| worker / reviewer | (无) | 叶子角色,不再派发 |
+| 主会话 | ql-builder-coordinator、ql-reviewer | 编排模式入口；独立评审直接从主会话派 |
+| 协调器（子代理） | ql-builder-worker | **当且仅当宿主把该类型暴露给子代理上下文** |
+| worker / reviewer | （无） | 叶子角色，不再派发 |
 
-- **Zcode:** 主会话用 `Agent(subagent_type="ql-builder-coordinator", ...)` 派发协调器;协调器内用 `Agent(subagent_type="ql-builder-worker", ...)` 并行派发 worker
-- **派发通道门控:** 协调器启动时先探测 worker 类型是否真实可用;不可用立即返回 `DISPATCH_CHANNEL_UNAVAILABLE` 并停止(见 agents/ql-builder-coordinator.md 步骤 0)。主会话收到该信号 → 改内联模式或换宿主,**绝不默许协调器降级到外部 CLI/子进程**(`--yolo` 类无人值守通道尤其禁止)
-- **并行派发:** 同波次的所有 Agent 调用必须**并行执行**(在单次消息中发起),不要串行 await
+- **Zcode:** 主会话用 `Agent(subagent_type="ql-builder-coordinator", ...)` 派发协调器；协调器内用 `Agent(subagent_type="ql-builder-worker", ...)` 并行派发 worker
+- **派发通道门控:** 协调器启动时先探测 worker 类型是否真实可用；不可用立即返回 `DISPATCH_CHANNEL_UNAVAILABLE` 并停止（见 `agents/ql-builder-coordinator.md` 步骤 0）。主会话收到该信号 → 改内联模式或换宿主，**绝不默许协调器降级到外部 CLI/子进程**（`--yolo` 类无人值守通道尤其禁止）
+- **并行派发:** 同波次的所有 Agent 调用必须**在单次消息中并行发起**，不要串行 await
 </runtime_compatibility>
 
 <process>
 
-## 步骤 0: 工作区门控 + 记录 base SHA
+## 步骤 0: 工作区门控 + 确定性预编译（替代 LLM 反复探索）
 
-**绝不直接在 main/master 上构建。** 派发协调器前:
+**绝不直接在 main/master 上构建。** 开工前一条命令段完成分支切换、`base_sha` 落盘与预编译：
 
 ```bash
 CURRENT=$(git branch --show-current)
@@ -49,9 +49,14 @@ git rev-parse --git-common-dir
 
 # 记录 base SHA(独立评审的 diff 锚点)
 git rev-parse HEAD
+
+# 确定性预编译:一次生成 plan.json(依赖图/共享接口/Kahn 波次/覆盖矩阵/验证命令/基线判定)
+# 与 briefs/<task-id>.md(单任务自包含切片,自动注入相关 D-N 决策与 manifest.json 存量锚点);
+# 同时执行 Safe Resume Gate(防崩溃后重复派发)与孤儿 worktree 自动清扫(--reap-orphans,D16)
+node <插件路径>/scripts/build-prep.mjs --root . --reap-orphans [--single-pass]
 ```
 
-将结果写入 `.qiling/planning/STATE.md`:
+将 `work_branch` 与 `base_sha` 写入 `.qiling/planning/STATE.md`：
 
 ```yaml
 ---
@@ -60,87 +65,66 @@ base_sha: <sha>
 ---
 ```
 
-**Worktree 隔离原则:** worker 的 worktree 基于当前特性分支(而非固定 main);若已在 linked worktree 中工作,协调器在其中继续派发,禁止嵌套 `git worktree add`。
+**轻量环境自检（由 `build-prep.mjs` 顺带完成，不再手工试建试删临时 worktree）：**
+- [ ] `build-prep.mjs` 退出码为 0（已校验 `openapi.yaml` 可解析、`.qiling/planning/build/` 可写、覆盖矩阵无遗漏、孤儿 worktree 已清扫）
+- [ ] **Safe Resume Gate 检查（D16）** —— 核对 `plan.json.resume_anomalies`：若非空（检测到已有 git 提交但缺少单端点报告/台账 PASS），**先核实是否已完成并补齐台账，禁止直接重复派发**
+- [ ] **限流/配额失败保护（D16）** —— 若波次执行中报错包含 `429 / rate limit / usage_limit_reached / RESOURCE_EXHAUSTED`（可用 `build-prep.mjs --classify-error "<错误>"` 判定为 `quota_exceeded`），**禁止消耗重试次数**，落盘当前进度等待重置后断点续跑
+- [ ] 当前分支非 main/master（或已建特性分支）
+- [ ] **上下文压力自检** —— 本会话上下文已很重时，先把状态落盘并提示用户开新会话续跑 `/ql-build`
 
-**环境自检(任一不过先修复再继续):**
+**Worktree 隔离原则：** worker 的 worktree 基于当前特性分支（而非固定 main）；若已在 linked worktree 中工作，禁止嵌套 `git worktree add`。若创建 worktree 报 git 环境失败，再按 `fallback_to_sequential` 降级，避免开工前空跑试建试删。
 
-- [ ] `git worktree add` 可用(试建试删一个临时 worktree)
-- [ ] `.qiling/planning/` 目录可写
-- [ ] 当前分支非 main/master(或已建特性分支)
-- [ ] `.qiling/planning/context/openapi.yaml` 与 `event-flow.md` 存在且 YAML 可解析
-- [ ] `.qiling/planning/context/constitution.md` 状态已确认(存在则读,不存在记录"未建立")
-- [ ] **实现基线判定** —— 读 decisions.md 是否有 spec-as-is/棕地决策,并抽查契约项在存量代码中的实现情况:全部无存量实现 → `greenfield`(缺省,骨架=mock);契约项已有存量实现 → `brownfield`(骨架=对齐存量,禁止 mock 化)。判定结果写入步骤 1 的派发任务卡;棕地而无对应决策 → 提示回 `/ql-design` 补一条 spec-as-is 决策
-- [ ] **上下文压力自检** —— 本会话上下文已明显很重(大量讨论历史/多轮修复)时,先把状态落盘(STATE + 本清单),提示用户开新会话跑 `/ql-build` 续做(ql-next 会从磁盘推导断点),不要在腐化上下文里启动编排
+## 步骤 0.5: 单阶段直通判定 + 派发决策门
 
-## 步骤 0.5: 派发决策门(内联 or 编排)
+直接读取 `.qiling/planning/build/plan.json` 的三个布尔/枚举字段：
 
-**派发的理由是上下文隔离与并行加速,不是流程仪式。** 子代理冷启动 = 主对话读过的契约全部重读(缓存不命中)+ 摘要有损,小活上这笔开销买不到任何东西。
+1. **单阶段直通判定（`single_pass: true` 且未指定 `--skeleton-only`）：**
+   - 触发条件：用户传入 `--single-pass`，或 `config.build.skeleton_first=false`，或 `baseline === "brownfield"` 且 `config.build.brownfield_single_pass !== false`（默认）。
+   - **行为：** 直接跳过本文件步骤 1-4，**立即进入 `@build-fill.md` 单阶段增量实现**（省去一整轮探索、worktree 建删、合并与连通测试往返）。
 
-```bash
-TASKS=$(端点数 + 事件数)   # 从 openapi.yaml 统计
-THRESHOLD=$(grep -o '"inline_threshold": *[0-9]*' .qiling/planning/config.json | grep -o '[0-9]*$' || echo 2)
-```
+2. **派发决策门（读 `plan.json` 的 `dispatch_mode` 与 `inline_threshold`，默认 `3`）：**
+   - **`dispatch_mode === "inline"`（活跃任务数 ≤ `inline_threshold`）→ 内联模式：** 主会话**不派协调器**，直接按 `plan.json` 的波次与 `briefs/*.md` 逐项实现骨架、验证连通、写 `.qiling/planning/build/skeleton-report.md`，进入填充阶段。
+   - **`dispatch_mode === "orchestrated"` → 编排模式：** 按步骤 1 派发协调器（波次并行）。
 
-**`TASKS <= THRESHOLD`(默认 2)→ 内联模式:** 主会话**不派协调器**,直接实现:
+两个模式产出的 `skeleton-report.md` 格式完全一致——下游不感知模式差异。
 
-- 按契约逐端点/事件产出骨架(与 worker 同标准、无业务逻辑;greenfield=最小 mock,brownfield=spec-as-is 对齐存量——按步骤 0 的判定执行)
-- 同样遵守工作区门控(步骤 0):特性分支 + base_sha + 原子提交(每端点一个 commit)
-- 完成后**亲自** curl 每个端点 + 触发事件验证连通,按同格式写 `.qiling/planning/build/skeleton-report.md`(任务清单 + 连通性证据),再进入 `/ql-build` 填充阶段
-- 内联模式的验证与后续填充同样内联(见 build-fill 步骤 2 的轻量路径)
+## 步骤 1: 派发协调器（消费 `plan.json`，零重复探索）
 
-**`TASKS > THRESHOLD` → 编排模式:** 按步骤 1 派发协调器(波次并行)。
-
-两个模式产出的 skeleton-report.md 格式完全一致——下游(填充、评审、文档)不感知模式差异。
-
-## 步骤 1: 派发协调器
-
-派发 `ql-builder-coordinator` 子智能体(全新上下文),提供:
+派发 `ql-builder-coordinator` 子智能体（全新上下文），提供极简自包含指令：
 
 ```
 你的任务:协调骨架阶段(波次并行)
 
-输入:
-- .qiling/planning/context/openapi.yaml —— API 契约
-- .qiling/planning/context/event-flow.md —— 流程图
-- .qiling/planning/config.json —— 工作流配置
-- .qiling/planning/STATE.md 中的 work_branch —— worker worktree 基于该分支(绝不基于 main/master)
-- .qiling/planning/context/constitution.md(若存在)—— 项目宪法,划分波次与声明 Files 边界前先过一遍:MUST 红线不得安排违反宪法的任务;SHOULD 违规在阶段报告豁免表登记
-- .qiling/planning/context/decisions.md(若存在)—— 决策轨迹:提取每张任务卡**只与该任务相关的条目**注入(见协调器定义第 8 项),worker 据此理解设计意图,而非自行发明
+预编译输入(已由 scripts/build-prep.mjs 确定性生成,严禁重推依赖或通读全量 openapi.yaml):
+- .qiling/planning/build/plan.json —— 已含覆盖矩阵、共享接口、Kahn 波次、同形批处理建议、验证命令与实现基线
+- .qiling/planning/build/briefs/<task-id>.md —— 每项任务的自包含切片
+- .qiling/planning/STATE.md 中的 work_branch —— worker worktree 基于该分支
 
-阶段:skeleton(实现基线:[greenfield|brownfield,来自步骤 0 判定];greenfield=每个端点返回 mock、事件能传递;brownfield=spec-as-is 对齐存量实现,禁止 mock 化)
+阶段:skeleton(仅绿地 mock 骨架:每个端点返回最小 mock、事件能传递,不写业务逻辑)
 
-派发通道:你的 Agent 工具应包含 ql-builder-worker 子代理类型;若不可用,立即返回 DISPATCH_CHANNEL_UNAVAILABLE 并停止——禁止降级到外部 CLI/子进程派发(含 --yolo 类无人值守通道),由主会话改内联模式或换宿主
-
-你的产出:
-1. Walking Skeleton 代码
-2. .qiling/planning/build/skeleton-report.md(含覆盖矩阵:每个契约端点/事件 ↔ 任务 ID)
+派发通道:你的 Agent 工具应包含 ql-builder-worker 子代理类型;若不可用,立即返回 DISPATCH_CHANNEL_UNAVAILABLE 并停止——禁止降级到外部 CLI/子进程派发,由主会话改内联模式或换宿主
 
 工作方式:
-1. 推导任务列表:每个 OpenAPI 端点 + 每个事件 = 一个任务
-2. 推导依赖:从 schema 引用、路径前缀、事件订阅推导;再做**共享依赖面分析**——Produces 被 ≥2 个后续任务 Consumes 的共享接口,定稿前移到 Wave 1 显式产出(见协调器定义步骤 3)
-3. **产出覆盖矩阵**:契约声明的端点/事件零任务覆盖 = CRITICAL,补齐任务后才可派发
-4. 划分波次:Kahn 拓扑排序
-5. 对每个波次:
-   a. 为每个任务创建 git worktree 与分支
-   b. 并行派发 ql-builder-worker(任务卡含 Files 边界 + Interfaces + 上一波次备注)
-   c. 合并 worker 分支到当前分支,追加 progress.md 台账
-   d. 验证连通性(curl 所有端点 + 触发事件)
-   d2. **绿基线门**:跑存量验证(package.json 的 test/typecheck/lint 存在即跑)——红灯禁止派下一波,续接原 worker 修复至绿;无验证脚本记 N/A(见协调器定义步骤 6,0.25.1 起)
-   e. 失败则暂停并报告
-6. 写 skeleton-report.md
+1. 直接读 plan.json 获取 waves、shared_interfaces、batch_candidates 与 detected_scripts
+2. 若 config.build.batch_same_shape=true 且 batch_candidates 非空,可将同波次同分组的 LIGHT 小任务合并为单张 batch 任务卡派发给一个 worker,减少冷启动
+3. 对每个波次:
+   a. 为每个任务/批次创建 git worktree 与分支(基于 work_branch)
+   b. 并行派发 ql-builder-worker(任务卡指向对应 briefs/<task-id>.md + Files 边界 + 上一波次备注;同波次共享前缀置顶命中 prompt cache)
+   c. 合并前用 git 实测 Files 边界,合并后清理 worktree 并追加 progress.md 台账
+   d. 跑波次连通性检查 + 绿基线门(plan.json 的 detected_scripts 存在即跑;红灯续接原 worker 修复至绿再派下一波)
+4. 写 .qiling/planning/build/skeleton-report.md(附清理回执三查输出)
 
-返回:整体状态、覆盖矩阵、波次统计、关键指标、任何阻塞。
+返回:整体状态、波次统计、关键指标、任何阻塞。
 ```
 
 ## 步骤 2: 验证骨架报告
 
-主会话读 `.qiling/planning/build/skeleton-report.md`:
+主会话读 `.qiling/planning/build/skeleton-report.md`：
 
-- [ ] 所有 OpenAPI 端点都已实现(返回 mock)?
-- [ ] 所有事件都已连接?
-- [ ] 所有波次验证通过?
-- [ ] 没有写业务逻辑(检查提交 diff)?(brownfield 基线下改判:存量实现未被 mock 化/重写,diff 只有缺口补齐与偏差修正)
-- [ ] 工作目录已清理?——**以实测为准**:协调器报告须附 `git worktree list` / `ls .git/ql/worktrees/` / `git branch --list "ql/wave-*"` 三查输出;主会话亲自复核任一项非空即未清理,退回协调器
+- [ ] 所有活跃 OpenAPI 端点都已实现（返回 mock）且事件已连接？
+- [ ] 所有波次验证与绿基线门通过？
+- [ ] 没有写业务逻辑（检查提交 diff）？
+- [ ] 工作目录已清理？（核对报告附带的 `git worktree list` / `ls .git/ql/worktrees/` / `git branch --list "ql/wave-*"` 三查输出）
 
 ## 步骤 3: 更新 STATE
 
@@ -156,11 +140,6 @@ last_activity: skeleton built (parallel)
 
 ## 步骤 4: 提示下一步
 
-呈现:
-- 总端点数与事件数
-- 波次划分(几波次、每波次几个任务)
-- 总耗时(协调 + 并行执行)
-- 跑通证据
-- 下一步:`/ql-build`(将自动进入填充阶段)
+呈现端点数/事件数、波次统计、跑通证据，自动进入 `@build-fill.md`（若指定 `--skeleton-only` 则在此停下并提示下一步 `/ql-build --fill-only`）。
 
 </process>

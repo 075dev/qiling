@@ -14,7 +14,7 @@
 
 <!-- ql:managed:start -->
 
-## 器灵工作流管控(QiLing Workflow v0.25.1)
+## 器灵工作流管控(QiLing Workflow v0.26.0)
 
 > 本块由器灵从项目工件自动渲染(`<!-- ql:managed:start/end -->` 之间),请勿手改;
 > 更新方式:重跑 `/ql-init` 或 `node <插件>/scripts/agents.mjs`。块外是你的手写区,器灵永不修改。
@@ -50,17 +50,17 @@
 
 ### 契约与决策(改行为前必读)
 
-- 契约:`.qiling/planning/context/openapi.yaml` v0.21.0(30 端点)——改端点先改契约
+- 契约:`.qiling/planning/context/openapi.yaml` v0.24.0(34 端点)——改端点先改契约
 - 决策账本:`.qiling/planning/context/decisions.md`(append-only;推翻旧决策须走"取代 D-N"流程)
 
 ### 当前位置(快照,提取自 STATE.md)
 
-- 状态:shipped · 阶段:1 · 最近活动:add-004 completed(集成 ZCode Dynamic Workflow:内置 templates/workflows/{ql-scan,ql-build,ql-deliver}.dwf.ts 三套动态工作流模板并联动 SKILL.md 与 validate.mjs,契约 0.21.0,D13)
+- 状态:shipped · 阶段:1 · 最近活动:add-007 completed(全面适配 ZCode Dynamic Workflow:修复 ql-build.dwf.ts Facade 编译问题, 升级 ql-deliver/ql-scan 并新增 ql-add/ql-replace/ql-fix 共 6 套模板联动 6 个 SKILL, validate.mjs 补齐 9 项 .dwf.ts 编译规则静态门控,契约 0.24.0,D18)
 - 文档树:`.qiling/docs/`(14 章 / 5 篇)——ZCode 中说"打开文档面板"即可视化阅读
 - 位置推导:`/ql-next`(只读零副作用)
 
 ### 项目命令(package.json scripts)
 
-`npm run validate`、`npm run rename`、`npm run verify:flow`、`npm run chapter:render`、`npm run docsmap`、`npm run docsmap:check`、`npm run docsmap:test`、`npm run migrate`、`npm run migrate:test`、`npm run verify:schema`、`npm run build:ui`、`npm run verify:ui`、`npm run agents`、`npm run agents:test`
+`npm run validate`、`npm run rename`、`npm run verify:flow`、`npm run chapter:render`、`npm run docsmap`、`npm run docsmap:check`、`npm run docsmap:test`、`npm run migrate`、`npm run migrate:test`、`npm run verify:schema`、`npm run build:ui`、`npm run verify:ui`、`npm run agents`、`npm run agents:test`、`npm run build:prep`、`npm run build:prep:test`、`npm run review:pack`、`npm run review:pack:test`、`npm run blast`、`npm run blast:test`、`npm run change`、`npm run change:test`
 
 <!-- ql:managed:end -->

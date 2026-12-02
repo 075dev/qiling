@@ -2,22 +2,22 @@
 step: review
 points: build:review:pre, build:review:post
 agent-roles: ql-reviewer
-produces: review.md, (修复时)修复提交 + 更新的 verification.md
-consumes: openapi.yaml, event-flow.md, decisions.md(若存在), verification.md, fill-report.md, base..head diff
+produces: review-package.md, review.md, (修复时)修复提交 + 增量 review-package-rN.md + 更新的 verification.md
+consumes: review-package.md, openapi.yaml(按需), decisions.md(按需), verification.md
 -->
 
 <purpose>
-**独立评审 —— 交付前的最后一道质量门。**
+**独立评审（预打包极速版） —— 交付前的最后一道质量门。**
 
-验证(verification.md)只能证明"实现符合契约";独立评审回答"实现本身是否正确、是否配得上合并"。由全新上下文的 `ql-reviewer` 执行,与实现者无共享记忆,防实现者自查盲区。
+验证（`verification.md`）证明“命令全绿”；独立评审回答“实现是否正确、是否配得上合并”。通过 `scripts/review-pack.mjs` 提前打包过滤噪音 diff、静态 S3/S7 预检与 `FRESH` 验证快照，让全新上下文的 `ql-reviewer` **1 次 Read 拿齐视图**，把评审耗时从十几分钟压到分钟级。
 </purpose>
 
 <available_agent_types>
-- **ql-reviewer** —— 独立评审者,全新上下文,只评审不修复
+- **ql-reviewer** —— 独立评审者，全新上下文，只评审不修复
 </available_agent_types>
 
 <runtime_note>
-**Zcode:** `Agent(subagent_type="ql-reviewer", ...)` 由主会话直接派发——**不经过协调器**,防止协调上下文被评审细节污染。
+**Zcode:** `Agent(subagent_type="ql-reviewer", ...)` 由主会话直接派发——**不经过协调器**，防止协调上下文被评审细节污染。
 </runtime_note>
 
 <process>
@@ -32,89 +32,83 @@ test "$STATUS" = "passed" || {
 }
 ```
 
-**串行铁律:** 验证与评审严格串行。所有验证命令退出后才派发评审;评审期间不并行跑任何重型测试或长驻进程。
+**串行铁律：** 验证与评审严格串行。所有验证命令退出后才打包与派发评审；评审期间不并行跑重型测试或长驻进程。
 
-## 步骤 1: 确定 diff 范围
+## 步骤 1: 确定性预打包与静态预检（替代评审者现场摸索）
 
 ```bash
-# base SHA 在骨架阶段开始前已记录到 STATE(见 build-skeleton 步骤 0)
-BASE=$(grep "^base_sha:" .qiling/planning/STATE.md | awk '{print $2}')
-HEAD=$(git rev-parse HEAD)
+# 自动读 STATE.md base_sha..HEAD,过滤锁文件/构建产物/规划中间报告,
+# 打包 git diff -U8,前置跑完 S3/S7/密钥/类型逃逸静态预检,校验 verification.md 新鲜度,
+# 并按变更体量与安全路径自动定档(显式 --depth 覆盖非安全路径)
+node <插件路径>/scripts/review-pack.mjs --root . [--depth quick|standard|deep] --round 1
 ```
 
-若 `base_sha` 缺失,以构建前最后一次主分支提交为准,并在报告中注明。
+产出：`.qiling/planning/build/review-package.md`。
+如果脚本报告 `verification_freshness: STALE`，说明 `verification.md` 落后于当前 `HEAD`——先补跑受影响验证刷新 `verified_at_commit` 再打包，绝不带着过期验证进评审。
 
-## 步骤 2: 派发 ql-reviewer(全新上下文)
+## 步骤 2: 派发 `ql-reviewer`（全新上下文，单次读包）
 
-提供**自包含**任务描述(不含会话历史、不含实现者叙事):
+提供**自包含**任务描述（不含会话历史、不含实现者过程叙事）：
 
 ```
-你的任务:独立评审完整变更(第 N 轮)
+你的任务:独立评审完整变更(第 1 轮)
 
-输入:
-- 工作目录:[工作区绝对路径]
-- 规范:.qiling/planning/context/openapi.yaml + .qiling/planning/context/event-flow.md
-- 设计意图:.qiling/planning/context/decisions.md(若存在)—— 决策轨迹,用于区分"实现错了"与"契约滞后于决策"
-- 验证摘要:.qiling/planning/build/verification.md(每条命令一行 PASS/FAIL/PRE-EXISTING)
-- 构建报告:.qiling/planning/build/fill-report.md(当 claim 读,不当事实)
-- diff 范围:git diff <BASE>..<HEAD>
-- 复审轮次 ≥2 时:上一轮 .qiling/planning/build/review.md 中被标记为待复审的 critical 项
+唯一主视图(请先 1 次 Read 完整读完):
+- .qiling/planning/build/review-package.md
+  (已内含:过滤噪音后的提交历史、--stat、git diff -U8、已扫完的 S3/S7/密钥/类型逃逸静态预检、
+   带 HEAD 锚点的 verification.md 快照、生效档位 quick|standard|deep)
+
+按需查阅(仅当包内 diff 无法单独裁定契约语义时查阅,禁止通读全仓):
+- 契约与流程:.qiling/planning/context/openapi.yaml + .qiling/planning/context/event-flow.md
+- 决策轨迹:.qiling/planning/context/decisions.md(仅在发现实现与契约看似不符时查 D-N 意图)
+- 构建切片:.qiling/planning/build/plan.json(若存在)
 
 产出:.qiling/planning/build/review.md(用 templates/review.md 格式)
 
-要求:
-1. 三个独立结论:契约合规 / 正确性 / 代码库一致性
-2. 对照 AI 代码套路清单(S1-S8,见 ql-reviewer 定义)扫描 diff,结果写入正确性结论
-3. 每个发现附证据(文件:行号 或 你亲自跑的命令输出)
-4. 验证摘要中已 PASS 的命令不重跑;缺证据用最廉价命令补
-5. verdict: approved | criticals_found
+铁律(D14):
+1. 不要重跑 git diff / git log —— review-package.md 就是你的 diff 视图
+2. 禁止全仓爬虫 —— 仅当某段 hunk 在函数中间被截断、或你能在报告中点名具体跨文件风险时,做一次定向 Read/Grep
+3. 新鲜绿灯禁重跑 —— 当包头 verification_freshness=FRESH 且 status=passed 时,严禁重跑整套测试/构建;仅在读 diff 发现具体怀疑时跑单点检查
+4. 置信度分级与批准偏置 —— 每条发现标明 severity(critical|non-critical) + confidence(HIGH|MEDIUM|LOW);仅 **HIGH 置信度的 critical** 阻断交付,低置信度疑虑记入「待人工确认(Open Questions)」不阻断
+5. 三个独立结论:契约合规 / 正确性(结合包内静态预检补齐行为级 S1-S8)/ 代码库一致性;每个发现附 file:line 或命令证据
 6. 你不修改任何业务代码
 ```
 
-## 步骤 3: 读 review.md 处理裁定
+## 步骤 3: 读 `review.md` 处理裁定
 
 ```bash
 VERDICT=$(grep "^verdict:" .qiling/planning/build/review.md | awk '{print $2}')
 ```
 
-**若 `approved`:**
-- 更新 STATE(见步骤 5)
-- 提示下一步:`/ql-deliver`
+- **若 `approved`：** 更新 STATE（见步骤 5），提示下一步 `/ql-deliver`。
+- **若 `criticals_found`：** 进入修复循环（步骤 4）。
 
-**若 `criticals_found`:** 进入修复循环(步骤 4)。
+## 步骤 4: 单 Fixer 批修 + 增量复审循环（最多 2 轮复审）
 
-## 步骤 4: 修复循环(最多 2 轮复审)
+先记录修复起点锚点：`FIX_BASE=$(git rev-parse HEAD)`。
 
-对每个 critical 发现:
+1. **单 Fixer 批量修复（借鉴 SuperPowers 血泪教训：禁止按 finding 逐条派发多个 fixer）：**
+   - 小修（< 3 文件）主会话直接一次修完全部 critical；
+   - 大修派发**单个**修复 worker（优先 `SendMessage` 续接原实现 worker；不可续时新派一个），把**完整 critical 清单 + 修复指引**一次交给它批量修复并原子提交——避免多个 fixer 各自冷启动、各自重跑测试把总成本翻倍。
+   - 若连续两轮修复同一条 critical 仍未收敛，才换全新 worker 冷启动重做该任务。
+2. **只重跑受影响的验证：** 不盲目重跑无关套件；更新 `verification.md` 的结果行并将 `verified_at_commit` 刷新为修复后的 `HEAD`。
+3. **生成增量复审包（仅 `FIX_BASE..HEAD`）：**
+   ```bash
+   node <插件路径>/scripts/review-pack.mjs --root . --base "$FIX_BASE" --round <N+1>
+   ```
+   产出 `.qiling/planning/build/review-package-r<N+1>.md`（自动带 `RE-REVIEW MODE` 边界与上轮待复审 critical 清单）。
+4. **再派发 `ql-reviewer`（第 N+1 轮）：** 只读增量包 `review-package-r<N+1>.md`，逐条裁定上轮 critical 是否 `ADDRESSED` 并检查修复 diff 是否引入新破坏；区间外的额外观察只记入非阻断「范围外观察」，**禁止重新审查未改动的旧代码**。递增 `review.md` 的 `round:` 字段。
 
-1. **定向修复** —— 小修(< 3 文件)主会话直接修;大修派发 `ql-builder-coordinator`,任务描述**只含** critical 发现清单 + 修复指引 + 相关文件边界,不含评审过程叙事。
-   **续接优先于冷启动:** 修复涉及原 worker 的实现区域时,优先续接原 worker(`SendMessage` 到其 agentId,附 critical 发现)——它的上下文完好:知道任务、代码结构与自己的实现取舍,无需重读任务卡与代码,首轮修复质量最高;原 worker 会话已不可续(崩溃/压缩/跨会话)才派新 worker,并以单端点报告文件为持久记忆。连续两轮修复同一条 critical 后,**换全新 worker** 冷启动重做该任务(连续失败往往说明首轮实现思路错了,原上下文反而是包袱)。
-2. **只重跑受影响的验证** —— 不全量重跑;把新命令与结果(PASS/FAIL)追加到 verification.md。
-3. **再派发 ql-reviewer(第 N+1 轮)** —— 任务描述附上一轮 review.md 的待复审项;评审者只复审修复区域 + 确认未引入新 critical。
-4. 每轮递增 review.md 的 `round:` 字段。
+**处置账本纪律（append-only）：** 所有发现的处置记入 `review.md` 的“处置账本”（`FIXED / WAIVED / DEFERRED / REFUTED` + evidence + decided_by + round）；行引用写 `L42@abc1234`，后续轮次只追加或写“取代 F2”，不删改旧行。
 
-**处置账本纪律(append-only):** 所有发现的处置记入 review.md 的"处置账本"(FIXED / WAIVED / DEFERRED / REFUTED 四值枚举 + evidence + decided_by + round)。后续轮次只能**追加**或声明"取代 F2",**不得删改旧行**;行引用写 `L42@abc1234`(行号 + 文件版本),裸行号不合规——放任格式自由,两轮后必然出现两种不兼容的处置记录。
-
-**不收敛判定:** 连续两轮复审在同一区域出现同类 critical,或修复引入了新的 critical——**停止循环**,向用户报告:
-
-- 遗留 critical 清单(带证据)
-- 已尝试的修复与失败原因
-- 三个选项交用户决策(`AskUserQuestion`):
-
-| 选项 | 行为 |
-|------|------|
-| 人工介入修复 | 用户自行处理后再复审 |
-| **豁免交付(WAIVED)** | 用户显式接受遗留 critical:review.md 写 `verdict: waived` + `waived_by: <用户>` + `waive_reason`,被豁免项进入交付记录 |
-| 回滚本阶段 | 丢弃本阶段变更 |
-
-**评审者与实现者都无权自批 WAIVED**——豁免只能由用户做出。不强行 approved,不静默降级。
+**不收敛判定：** 连续两轮复审在同一区域出现同类 critical，或修复引入新的 critical → **停止循环**，呈现遗留 critical 清单、已尝试修复与失败原因，用 `AskUserQuestion` 交用户决策（人工介入修复 / 显式豁免 `WAIVED` / 回滚本阶段）。**评审者与实现者都无权自批 WAIVED。**
 
 ## 步骤 5: 更新 STATE
 
 ```yaml
 ---
 status: reviewed
-review_verdict: approved | waived   # waived 时交付记录必须带豁免人与理由
+review_verdict: approved | waived
 review_rounds: N
 reviewed_range: <base>..<head>
 last_activity: independent review passed
@@ -123,11 +117,6 @@ last_activity: independent review passed
 
 ## 步骤 6: 提示下一步
 
-呈现:
-
-- 评审裁定与轮次
-- critical 发现数(已全部解决)与 non-critical 数(遗留清单)
-- non-critical 项将随 PR 正文交付,供人工评审参考
-- 下一步:`/ql-deliver`
+呈现评审裁定、生效档位、轮次、已清零 critical 数、遗留 non-critical / Open Questions 清单，提示下一步 `/ql-deliver`。
 
 </process>

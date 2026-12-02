@@ -124,3 +124,25 @@ tr.req td:first-child { font-weight: 600; }
 .error-card { border-color: #e03131; }
 .error-card h2 { color: #e03131; }
 code.inline { background: var(--code-bg); border-radius: 4px; padding: 0 5px; font-size: 11.5px; }
+
+/* 讨论伴侣与在途变更(D15/D17) */
+.btn-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.draft-banner { border-left: 3px solid var(--accent); }
+.draft-question { font-weight: 600; margin: 6px 0 0; }
+.draft-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.option-card h3 { font-size: 13px; margin: 0 0 6px; color: var(--accent); }
+.option-notes { margin: 0; padding-left: 16px; font-size: 12px; }
+.change-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.change-id { font-weight: 700; font-size: 13px; }
+.change-title { font-weight: 600; margin-bottom: 4px; }
+.change-type-add { background: #2f9e44; }
+.change-type-replace { background: #e8890c; }
+.st-draft { background: #667085; }
+.st-building { background: #4c6ef5; }
+.delta-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
+.delta-tag { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; color: #fff; font-family: ui-monospace, Consolas, monospace; }
+.delta-add { background: #2f9e44; }
+.delta-mod { background: #4c6ef5; }
+.delta-dep { background: #e8890c; }
+.delta-rem { background: #e03131; }
+.conflict-box { margin-top: 8px; padding: 6px 10px; border-radius: 6px; border: 1px solid #e03131; color: #e03131; font-size: 12px; }

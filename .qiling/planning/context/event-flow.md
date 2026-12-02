@@ -20,22 +20,25 @@ sequenceDiagram
     participant SC as scripts/*.mjs
     participant P as .planning/ 工件
 
-    Note over U,P: 设计(ql-design)
+    Note over U,P: 设计(ql-design + 可视化伴侣)
     U->>C: /ql-design
     C->>W: design.md
-    W->>P: 勘察 + 引导对话 → openapi.yaml / event-flow.md / decisions.md
+    W->>P: 视觉类架构/状态机写 design-draft.md → ql_design_panel(tab=draft) 实时看图拍板
+    W->>P: 冻结后产出 openapi.yaml / event-flow.md / decisions.md
     W->>P: STATE.status = discussed(冻结门通过后)
 
     Note over U,P: 构建(ql-build)
-    U->>C: /ql-build
-    C->>W: build-skeleton.md → build-fill.md
-    W->>CO: 派发(任务卡 + 派发通道)
-    CO->>CO: 步骤 0 派发通道门控 + 共享依赖面分析
-    CO->>WK: 按波次并行派发(Wave 1 共享接口 → Wave 2..n)
+    U->>C: /ql-build [--single-pass] [--review-depth=quick|standard|deep]
+    C->>SC: scripts/build-prep.mjs(确定性产出 plan.json + briefs/ 切片)
+    C->>W: build-skeleton.md(绿地) / build-fill.md(棕地单阶段直填)
+    W->>CO: 派发(消费 plan.json,不再重推依赖)
+    CO->>CO: 步骤 0 派发通道门控 + 批处理判断
+    CO->>WK: 按波次并行派发(只读单任务 briefs/*.md,禁全量 cat)
     WK->>SC: test / typecheck / lint / build(存在即必须跑)
     WK-->>CO: 各端点实现 + 验证全绿
-    CO->>P: STATE.status = verified + 构建报告
-    CO->>RV: 独立评审(契约合规 / 正确性 / 一致性)
+    C->>SC: 单次新鲜验证(主会话直跑,写带 HEAD SHA 的 verification.md)
+    C->>SC: scripts/review-pack.mjs(过滤 diff + 静态 S3/S7 预检 → review-package.md)
+    C->>RV: 独立评审(1 次 Read 包,禁全仓爬虫/禁重跑新鲜绿灯)
     RV-->>P: STATE.status = reviewed(approved)
 
     Note over U,P: 交付(ql-deliver)
@@ -79,13 +82,13 @@ sequenceDiagram
     participant P as .qiling/planning/ 工件
 
     U->>C: /ql-replace <替换描述>
-    C->>W: 定位待替换功能(契约/章节/调用方引用证据)
+    C->>W: 定位待替换功能 + scripts/blast-radius.mjs 两跳影响面分级(certain/likely/unlikely)
+    W->>P: (多任务/草案模式) scripts/change-delta.mjs create 隔离写入 changes/<id>/
     W->>U: 呈现新行为方案 + 替换策略(deprecated 过渡 | remove 立即移除)
     U->>W: 确认冻结(歧义度 ≤ 0.2)
-    W->>P: openapi.yaml 就地修订:新端点上线 + 旧端点处置(按 strategy)
-    W->>P: decisions.md 追加/取代 D-N;STATE 状态流转
+    W->>P: 修订 openapi.yaml(或随交付由 change-delta archive 归并) + decisions.md 追加/取代 D-N
     W->>W: 增量构建:新端点实现 + 旧端点处置 + 调用方引用改写
-    W->>W: 全量回归(旧测试随替换改写,禁止新旧双跑)+ 独立评审(查旧痕迹残留)
+    W->>W: 全量回归(证明 certain/likely 影响方全绿)+ 独立评审(查旧痕迹残留)
     W->>P: 章节正文更新为最新态 + 演进史附录追加
     W-->>U: 替换报告(.qiling/planning/replace/NNN-<slug>.md)
 ```
@@ -168,6 +171,7 @@ stateDiagram-v2
 | `contract.amended` | /ql-add 增量补契约 | `openapi.yaml` 就地修改 + Clarifications 行 | 增量构建 worker、评审 |
 | `docs.refreshed` | ql-scan / ql-doc 产出 | `.qiling/docs/` 文档树 + INDEX | /ql-add 定位、后续阶段导航 |
 | `agents.synced` | ql-init / scripts/agents 落盘后 | 项目根 `AGENTS.md` 管理块(ql:managed,含生成版本;不含日期——日期与 --check 漂移门互斥) | 宿主会话注入(每轮自动加载)、/ql-init --check 漂移检测 |
+| `change.staged` | /ql-add / /ql-replace 建草案或归档后 | `.qiling/planning/changes/<id>/{meta.json,proposal.md,delta.yaml}` → 归档至 `changes/archive/<id>/` | /ql-next 多任务盘点、ql_design_panel 在途变更视图、/ql-deliver 交付归并 |
 
 ## 边缘场景(spec-as-is:存量既有行为,非待实现)
 

@@ -56,7 +56,9 @@ allowed-tools:
 - `.qiling/planning/context/decisions.md`(决策轨迹:每个非显然设计选择留痕 decision/reason/alternatives/tradeoff,append-only)
 - `.qiling/planning/STATE.md` 更新
 
-**可选——交互面板:** 契约与流程图冻结/修订后,可调用 MCP 工具 `ql_design_panel`(本插件自带)在宿主打开「器灵契约面板」,向用户交互式展示端点、schema 与 Mermaid 流程图;用户要求查看契约/流程图时同样调用。面板只读,不会修改工件。
+**交互面板（讨论期可视化伴侣，D15）：**
+- **讨论中实时看图**：遇到架构分层、时序流转、状态机转换或多方案流程对比时，把草稿写入 `.qiling/planning/context/design-draft.md`（含方案对比卡与 Mermaid 图），立即调用 MCP 工具 `ql_design_panel({ tab: "draft" })` 展示给用户看图拍板（文字 scope/权衡留在终端 `AskUserQuestion`）。
+- **冻结后展示**：契约与流程图冻结/修订后，清理临时 `design-draft.md` 并调用 `ql_design_panel({ tab: "contract" })` 展示正式端点、schema 与流程图。面板只读，不修改工件。
 
 **下一步:** `/ql-build`
 </objective>

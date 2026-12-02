@@ -10,6 +10,7 @@ allowed-tools:
   - Glob
   - Grep
   - Agent
+  - CreateWorkflow
   - TodoWrite
   - AskUserQuestion
 ---
@@ -19,6 +20,7 @@ allowed-tools:
 - 小修(< 3 文件)主会话直接修;大修派发 `ql-builder-coordinator` 定向修复
 - 触及核心逻辑或多处修改时,派发 `ql-reviewer` 轻量评审(可用 `--no-review` 跳过)
 - `AskUserQuestion` 不可用时按 Never-Ask 降级:仅对当前决策自决,绝不自批破坏性操作
+- **ZCode Dynamic Workflow 联动**：当用户显式要求使用工作流（如“用工作流跑 `/ql-fix`”）时，调用 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-fix.dwf.ts", args: { bug, testCmd, blastScript: "<插件路径>/scripts/blast-radius.mjs", reviewPackScript: "<插件路径>/scripts/review-pack.mjs" } })`，强制走「复现优先 → 唯一根因 → 爆炸半径评估 → 最小修复与回归门控 → 预打包独立评审」全链路
 </runtime_note>
 
 <context>
@@ -31,7 +33,7 @@ allowed-tools:
 <objective>
 **复现优先的缺陷修复**,防范"没找到根因就打补丁"和"修好了但会复发":
 
-1. **根因铁律** —— 未输出根因结论之前,禁止产生任何修复 diff
+1. **根因铁律 + 爆炸半径预估（D16）** —— 未输出根因结论之前，禁止产生任何修复 diff；若根因修复触及导出函数签名、公共配置或跨模块接口，动手前先跑 `node <插件路径>/scripts/blast-radius.mjs --targets <待改符号/文件>` 识别 `certain/likely` 影响方，并在回归阶段实测证明无破坏
 2. **复现** —— 优先固化为自动化失败测试(测试立即通过 = 复现无效);无法复现不盲改
 3. **最小修复** —— 回归测试先失败 → 最小修复 → 测试通过;不顺带重构
 4. **回归验证** —— 全量测试 + 构建(fresh evidence);检查同类模式是否潜伏同一 bug

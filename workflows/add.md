@@ -72,18 +72,25 @@ ls .qiling/docs/chapters/ 2>/dev/null
 
 **落点判定记录到 `.qiling/planning/add/NNN-<slug>.md`**(指定/自动/询问,证据是什么)。
 
-## 步骤 3: 补契约(就地修订)
+## 步骤 3: 补契约（支持增量草案 `changes/` 隔离或就地修订，D17）
 
-编辑 `.qiling/planning/context/openapi.yaml` 与 `event-flow.md`:
-
-- 新端点/事件/schema 写入对应位置(与既有风格一致)
-- **绝不另建第二份规范文档,绝不重写未受影响的章节**
-- **决策轨迹同步追加** —— `.qiling/planning/context/decisions.md` 存在时,本次新增的非显然选择(新端点取舍、错误语义、事件边界)按模板追加新行(编号延续);**与既有 D-N 冲突时必须走"取代 D-N"流程**(旧行标 superseded、新行注明取代关系、同步修订受影响的契约段),**不允许静默推翻**——既有决策是构建与评审的事实依据,默默绕过它会让后续构建与历史依据自相矛盾
-- **契约版本递增**(OpenAPI `info.version`,语义化):
-  - 仅新增端点/事件/schema 字段(向后兼容)→ **minor** +1(0.3.0 → 0.4.0)
-  - 修改既有语义、删除字段/端点、必填变更(破坏性)→ **major** +1,并在受影响 path 的 `description` 标注破坏点与迁移提示
-  - 纯描述/示例修正 → **patch** +1
-- 校验:YAML 可解析;新 schema 自洽;新事件在时序图中出现
+- **多任务在途 / 隔离草案模式（存在其他在途变更或需先审再合时推荐，借鉴 OpenSpec）**：
+  ```bash
+  node <插件路径>/scripts/change-delta.mjs create <slug> --type add [--at <章节>] --title "<功能一句话>"
+  # 编辑 .qiling/planning/changes/<change-id>/{proposal.md, delta.yaml} 写入 added_paths / added_schemas
+  node <插件路径>/scripts/change-delta.mjs preview <change-id>
+  # 可选:调用 ql_design_panel({ tab: "changes" }) 在宿主面板复核在途增量与路径冲突
+  ```
+  审阅通过后可立即归并，或保留在途状态、待本功能验证评审通过后由 `/ql-deliver` 一键 `archive` 归并进主 `openapi.yaml`，避免多需求并行修改污染主契约。
+- **单任务即时模式（默认向后兼容）**：直接就地编辑 `.qiling/planning/context/openapi.yaml` 与 `event-flow.md`：
+  - 新端点/事件/schema 写入对应位置(与既有风格一致)
+  - **绝不另建第二份规范文档,绝不重写未受影响的章节**
+  - **决策轨迹同步追加** —— `.qiling/planning/context/decisions.md` 存在时,本次新增的非显然选择(新端点取舍、错误语义、事件边界)按模板追加新行(编号延续);**与既有 D-N 冲突时必须走"取代 D-N"流程**(旧行标 superseded、新行注明取代关系、同步修订受影响的契约段),**不允许静默推翻**
+  - **契约版本递增**(OpenAPI `info.version`,语义化):
+    - 仅新增端点/事件/schema 字段(向后兼容)→ **minor** +1(0.3.0 → 0.4.0)
+    - 修改既有语义、删除字段/端点、必填变更(破坏性)→ **major** +1,并在受影响 path 的 `description` 标注破坏点与迁移提示
+    - 纯描述/示例修正 → **patch** +1
+  - 校验:YAML 可解析;新 schema 自洽;新事件在时序图中出现
 
 ## 步骤 4: 增量构建(波次并行)
 

@@ -59,29 +59,28 @@ color: purple
 - ❌ **禁止改为自行实现端点** —— 你被禁止实现(见 role);"没通道"不改变这条禁令
 - ✅ **唯一合法动作:停止 + 报告**,由主会话决策(改内联模式 / 换宿主 / 修插件配置),把决定权还给拥有上下文的一方
 
-## 步骤 1: 加载任务
+## 步骤 1: 加载任务（优先复用 `plan.json`，零重复探索）
 
-读取任务描述,识别当前阶段:
-- **骨架阶段** —— 接收 OpenAPI + 流程图,产出 Walking Skeleton
-- **填充阶段** —— 接收骨架 + OpenAPI,产出真实实现
-- **验证阶段** —— 接收填充后代码,产出 verification.md
+读取任务描述，识别当前阶段（`skeleton` / `fill` / `single-pass`）：
+
+- **优先路径（标准，D14）：** 若 `.qiling/planning/build/plan.json` 已由 `scripts/build-prep.mjs` 预编译生成，**直接读取 `plan.json`**——其中已包含完整的 `coverage_matrix`、`shared_interfaces`、`waves`、`batch_candidates`、`detected_scripts`、`baseline` 与 `briefs/<task-id>.md` 路径，**直接跳过步骤 2 与步骤 3，立刻进入步骤 4 派发**！严禁通读全量 `openapi.yaml` 或重新推导一遍依赖图。
+- **同形小任务批处理（Batching，借鉴 SuperPowers）：** 当 `plan.json.batch_same_shape=true` 且 `plan.json.batch_candidates` 非空时，将同一候选组里的 2~4 个 LIGHT 简单任务**合并派发给单个 `ql-builder-worker`**（在任务卡中列出该批次的全部 `briefs/<task-id>.md` 路径），减少 worktree 与冷启动次数。
+- **兜底路径（仅 `plan.json` 缺失时）：** 按下方命令加载原始契约并执行步骤 2-3：
 
 ```bash
-# 通用加载
 cat .qiling/planning/context/openapi.yaml
 cat .qiling/planning/context/event-flow.md
 cat .qiling/planning/config.json
-test -f .qiling/planning/context/decisions.md && cat .qiling/planning/context/decisions.md   # 决策轨迹:存在才读
-
-# 阶段特定
+test -f .qiling/planning/context/decisions.md && cat .qiling/planning/context/decisions.md
 test -f .qiling/planning/build/skeleton-report.md && cat .qiling/planning/build/skeleton-report.md
-test -f .qiling/planning/build/fill-report.md && cat .qiling/planning/build/fill-report.md
 ```
 
-**识别实现基线(任务卡会声明,缺省 greenfield):**
+**识别实现基线(从 `plan.json.baseline` 或任务卡读取,缺省 greenfield):**
 
 - `greenfield` —— 绿地:骨架阶段每个端点返回 mock(默认假设)
-- `brownfield / spec-as-is` —— 棕地:契约项在存量代码中已有实现(通常 decisions.md 有对应决策)。骨架阶段的语义变为**对齐存量**:任务卡的验收标准是"存量行为不回归 + 契约缺口补齐",**绝不把存量实现替换为 mock**。此基线必须逐字透传进每张 worker 任务卡
+- `brownfield / spec-as-is` —— 棕地:契约项在存量代码中已有实现(通常 decisions.md 有对应决策)。默认走单阶段直填;无论单阶段或双阶段,验收标准均为"存量行为不回归 + 契约缺口补齐",**绝不把存量实现替换为 mock**。此基线必须逐字透传进每张 worker 任务卡
+
+> **注意(D14):** 验证阶段已收口由主会话单次执行,协调器不再承担第三次冷启动验证。
 
 ## 步骤 2: 推导依赖图
 
@@ -195,17 +194,15 @@ done
 Agent(
   subagent_type="ql-builder-worker",
   prompt=`
-任务:实现端点 [TASK_NAME]
-阶段:[skeleton/fill]
-实现基线:[greenfield(骨架=最小 mock)| brownfield(spec-as-is:以存量实现为基线对齐契约,禁止 mock 化)]
+任务:实现端点 [TASK_NAME] (或批次 [BATCH_IDS])
+阶段:[skeleton / fill / single-pass]
+实现基线:[greenfield | brownfield]
+任务切片(唯一需求源,请先 1 次 Read,不要全量 cat openapi.yaml):
+  - .qiling/planning/build/briefs/[task-id].md
 输入:
   - 工作目录:[worktree_path]
   - 分支:[branch]
-  - OpenAPI 契约:.qiling/planning/context/openapi.yaml
-  - 相关 schema:User, Order (从依赖分析得出)
-  - 相关流程图:user-created-events (从依赖分析得出)
-  - 相关决策:D3(错误模型统一为 BUSINESS_ERROR,响应结构见 decisions.md)(仅相关条目,无则省略)
-  - 上阶段报告:[skeleton-report.md 或 fill-report.md,若存在]
+  - 上阶段报告:[skeleton-report.md,仅双阶段填充时提供]
 Files 边界:
   - 允许创建:src/routes/orders.ts, tests/routes/orders.test.ts
   - 允许修改:src/routes/index.ts(仅注册路由一行)
@@ -213,14 +210,15 @@ Interfaces:
   - Consumes:GET /users 返回的 User schema(波次 1 已产出)
   - Produces:POST /orders 的 Order schema(波次 3 的 GET /orders/:id 将消费)
 上一波次备注:[摘要:如 "波次 1 的 mock-store 导出为 default,非命名导出"]
-验收标准:[可观察结果;brownfield 时=存量行为不回归 + 契约缺口补齐,如 curl POST 返回 201 且响应匹配 Order schema]
-要求的验证:[package.json scripts 探测结果 + 任务特定命令,如 npm run lint && npm test -- orders]
+验收标准:[可观察结果;brownfield 时=存量行为不回归 + 契约缺口补齐]
+要求的验证:[来自 plan.json.detected_scripts + 任务特定命令]
 产出:
   - 实现代码(在 Files 边界内)
   - 测试代码
   - .qiling/planning/build/waves/wave-${WAVE_ID}-${task}.md(单端点报告,含 DoD 检查单)
 约束:
   - 仅修改 Files 边界内的文件
+  - 严格遵守 Read 预算:优先按切片中的存量锚点直达文件,探索最多 2 轮并行搜索,>200 行文件局部 Read
   - 任务卡(本描述)为锁定契约:实现中发现任务卡有误 → 报告 failed 并说明,不得擅自改需求
   - 原子提交,信息:feat([task]): ...
   - 不与其他 worker 通信

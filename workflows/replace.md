@@ -43,12 +43,14 @@ ls .qiling/docs/chapters/ 2>/dev/null
 
 1. **契约证据** —— paths / schema / 事件中与目标功能匹配的条目
 2. **章节证据** —— `.qiling/docs/chapters/` 中该功能所在章节(功能章节制:一章 = 一个功能单元,通常可直接命中)
-3. **调用方引用面(替换特有,必做)** —— 全仓 grep 该功能的端点/命令/脚本名,列出**谁在用它**:
-   - 其他 workflows/*.md、skills/*/SKILL.md、commands/*.md、agents/*.md 中的引用
-   - 代码 import / 交叉引用
-   - 测试文件
+3. **爆炸半径影响面分析（替换特有，必做，D16）** —— 运行确定性两跳依赖扫描，替代零散手工 grep：
+   ```bash
+   node <插件路径>/scripts/blast-radius.mjs --root . --targets "<旧端点/命令/脚本/导出符号,逗号分隔>"
+   ```
+   - 产出按 `certain`（直接调用/导入：workflows/skills/commands/源码/测试）、`likely`（第 2 跳传递依赖）、`unlikely`（同目录/历史文档）分级的依赖清单与 `unverified` 验证清单；
+   - **全部 `certain` 与 `likely` 依赖方必须在改动后由真实命令输出证明无破坏**，绝不以“应该没问题”带过。
 
-编号:`.qiling/planning/replace/` 现有最大 NNN + 1。**定位结论(含调用方清单)记入 replace/NNN 报告——后续"调用方引用改写"步骤的验收依据就是这份清单。**
+编号:`.qiling/planning/replace/` 现有最大 NNN + 1。**定位结论（含爆炸半径分级清单）记入 replace/NNN 报告——后续“调用方引用改写”与验证的验收依据就是这份清单。**
 
 ## 步骤 1: 冻结新行为与替换策略(讨论门)
 
@@ -57,22 +59,28 @@ ls .qiling/docs/chapters/ 2>/dev/null
 1. **新行为** —— 新端点/事件/schema 的契约面(方法/路径/请求/响应/错误码)
 2. **替换策略(二选一,默认 deprecated)**:
    - `deprecated`(默认,契约 minor +1):旧端点标 `deprecated: true`,description 指向替代物,实现可保留转发或空转提示;调用方引用**必须**改写到新端点,但外部使用者有过渡期
-   - `remove`(破坏性,契约 major +1):旧端点从契约中删除;**必须用户显式确认**(呈现受影响的调用方清单后再确认,不得默认选用);受影响 path 的迁移提示写入 decisions.md
+   - `remove`(破坏性,契约 major +1):旧端点从契约中删除;**必须用户显式确认**(呈现爆炸半径 `certain/likely` 受影响清单后再确认,不得默认选用);受影响 path 的迁移提示写入 decisions.md
 
 **与既有决策冲突时走"取代 D-N"流程**(decisions.md),不允许静默推翻。
 
-## 步骤 2: 补契约(就地修订)
+## 步骤 2: 补契约（支持增量草案 `changes/` 隔离或就地修订，D17）
 
-编辑 `.qiling/planning/context/openapi.yaml` 与 `event-flow.md`:
-
-- 新端点/事件/schema 写入对应位置(与既有风格一致)
-- **旧端点处置**:
-  - `deprecated` 策略 → 加 `deprecated: true` + summary/description 标注 `[已替换] → <新端点>`
-  - `remove` 策略 → 删除对应 path/事件定义
-- **绝不另建第二份规范文档,绝不重写未受影响的章节**
-- 决策轨迹追加(`.qiling/planning/context/decisions.md` 存在时)
-- 契约版本递增:deprecated 过渡 = **minor**;remove 或必填/语义破坏 = **major**
-- 校验:YAML 可解析;新旧端点关系在契约中可追溯;新事件在时序图中出现
+- **多任务在途 / 隔离审阅模式（推荐，借鉴 OpenSpec）**：先在 `.qiling/planning/changes/` 建立隔离替换草案，供用户 2 分钟审阅并检查跨变更路径冲突，交付时由 `/ql-deliver` 确定性归并进主 `openapi.yaml`：
+  ```bash
+  node <插件路径>/scripts/change-delta.mjs create <slug> --type replace --strategy <deprecated|remove> [--at <章节>] --title "<一句话>"
+  # 填入 delta.yaml 的 added_paths + deprecated_paths/removed_paths 后预览冲突与版本变更:
+  node <插件路径>/scripts/change-delta.mjs preview <change-id>
+  # 可选:调用 ql_design_panel({ tab: "changes" }) 在面板中可视化复核增量草案
+  ```
+- **单任务即时模式（向后兼容）**：直接就地编辑 `.qiling/planning/context/openapi.yaml` 与 `event-flow.md`：
+  - 新端点/事件/schema 写入对应位置(与既有风格一致)
+  - **旧端点处置**:
+    - `deprecated` 策略 → 加 `deprecated: true` + summary/description 标注 `[已替换] → <新端点>`
+    - `remove` 策略 → 删除对应 path/事件定义
+  - **绝不另建第二份规范文档,绝不重写未受影响的章节**
+  - 决策轨迹追加(`.qiling/planning/context/decisions.md` 存在时)
+  - 契约版本递增:deprecated 过渡 = **minor**;remove 或必填/语义破坏 = **major**
+  - 校验:YAML 可解析;新旧端点关系在契约中可追溯;新事件在时序图中出现
 
 ## 步骤 3: 增量构建(波次并行)
 

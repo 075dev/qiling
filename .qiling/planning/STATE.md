@@ -1,11 +1,14 @@
 ---
 ql_state_version: '1.0'
-ql_version: '0.25.0'
+ql_version: '0.26.0'
 current_phase: 1
 status: shipped
-api_endpoints_count: 30
+api_endpoints_count: 34
+event_messages_count: 7(+agents.synced,+change.staged)
 last_activity: >-
-  add-004 completed(集成 ZCode Dynamic Workflow:内置 templates/workflows/{ql-scan,ql-build,ql-deliver}.dwf.ts 三套动态工作流模板并联动 SKILL.md 与 validate.mjs,契约 0.21.0,D13)
+  add-007 completed(全面适配 ZCode Dynamic Workflow:修复 ql-build.dwf.ts Facade 编译问题,
+  升级 ql-deliver/ql-scan 并新增 ql-add/ql-replace/ql-fix 共 6 套模板联动 6 个 SKILL,
+  validate.mjs 补齐 9 项 .dwf.ts 编译规则静态门控,契约 0.24.0,D18)
 event_messages_count: 6(+agents.synced)
 work_branch: ql/phase-1-spec-as-is-baseline
 base_sha: cc77cf49861d7d762bce7653463b953fd10337cf

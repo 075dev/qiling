@@ -87,13 +87,19 @@ try {
   const dataTool = tools.tools.find((t) => t.name === 'ql_panel_data');
   check(JSON.stringify(dataTool?._meta?.ui?.visibility) === JSON.stringify(['model', 'app']), 'ql_panel_data visibility = [model, app]');
 
-  // 3. 调用打开面板
+  // 3. 调用打开面板(含 D15/D17 可选 tab 参数与扩展字段校验)
   const opened = await rpc('tools/call', { name: 'ql_design_panel', arguments: {} });
   const sc = opened.structuredContent || {};
   check(typeof sc.endpoints === 'number' && sc.endpoints > 0, `ql_design_panel → 端点数 ${sc.endpoints}`);
   check(typeof sc.diagrams === 'number' && sc.diagrams > 0, `ql_design_panel → 流程图数 ${sc.diagrams}`);
+  check(typeof sc.draftDiagrams === 'number' && typeof sc.activeChanges === 'number', `ql_design_panel → 伴侣草稿图=${sc.draftDiagrams}, 在途变更=${sc.activeChanges}`);
   const VALID_STATES = ['discussing', 'discussed', 'skeleton_complete', 'verified', 'verification_failed', 'reviewed', 'shipped', 'gaps', 'blocked'];
   check(VALID_STATES.includes(sc.status), `ql_design_panel → STATE.status=${sc.status}(九值内)`);
+
+  const openedDraft = await rpc('tools/call', { name: 'ql_design_panel', arguments: { tab: 'draft' } });
+  check(openedDraft.structuredContent?.suggestedTab === 'draft', 'ql_design_panel({ tab: "draft" }) → suggestedTab=draft');
+  // 恢复默认 tab 避免影响后续断言
+  await rpc('tools/call', { name: 'ql_design_panel', arguments: {} });
 
   // 4. 资源清单
   const resources = await rpc('resources/list', {});

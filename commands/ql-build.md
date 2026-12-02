@@ -1,8 +1,7 @@
 ---
 name: ql:build
-description: AI 波次并行构建——基于 OpenAPI + 流程图,自动派生依赖、划分波次、并行派发 worker 生成 Walking Skeleton 并填充
-argument-hint: "[--skeleton-only | --fill-only]"
-effort: max
+description: AI 波次并行构建——确定性预编译(plan.json + briefs/)、按基线走骨架或单阶段直填、单次新鲜验证、预打包独立评审
+argument-hint: "[--skeleton-only | --fill-only | --single-pass] [--review-depth=quick|standard|deep]"
 allowed-tools:
   - Read
   - Write
@@ -10,56 +9,35 @@ allowed-tools:
   - Glob
   - Grep
   - Agent
+  - CreateWorkflow
   - TodoWrite
-requires: [ql-deliver]
 ---
 
 <objective>
-**AI 波次并行构建**——基于 `/ql-design` 的产出,协调器自动:
+**AI 波次并行构建（极速预编译版）**——基于 `/ql-design` 冻结契约：
 
-1. 推导依赖图,每个 OpenAPI 端点/事件 = 一个独立任务
-2. Kahn 拓扑排序划分波次
-3. 每个波次内并行派发 worker(Git Worktree 隔离,全新 200k 上下文)
-4. 合并 worker 分支,运行端到端验证
-5. 进入下一波次
+1. **阶段 0 确定性预编译**：运行 `node <插件路径>/scripts/build-prep.mjs`，一次生成 `plan.json`（依赖图、共享接口、Kahn 波次、覆盖矩阵、验证命令）与单任务切片 `briefs/<task-id>.md`
+2. **阶段 1 Walking Skeleton（按需）**：绿地项目默认先跑并行 mock 骨架；棕地项目或 `--single-pass` 自动跳过骨架直入阶段 2
+3. **阶段 2 填充真实逻辑（波次并行）**：复用 `plan.json`，worker 仅读自己的 `briefs/<task-id>.md`（禁止全量 `cat openapi.yaml`），同形 LIGHT 小任务可合批派发
+4. **阶段 3 单次新鲜验证**：主会话直接跑完探测到的 `test/typecheck/lint/build/validate` 并将 `verified_at_commit: <HEAD>` 写入 `verification.md`（取消第三次协调器冷启动）
+5. **阶段 4 预打包独立评审**：先运行 `node <插件路径>/scripts/review-pack.mjs` 打包过滤噪音 diff 与静态 S3/S7 预检，再派 `ql-reviewer` 一次读取评审；`criticals_found` 时由单 Fixer 批修 + 增量复审包复审（最多 2 轮）
 
-**两阶段执行:**
+**标志：**
+- `--skeleton-only` —— 仅执行阶段 1（绿地骨架）
+- `--fill-only` —— 仅执行阶段 2（假设骨架已存在）
+- `--single-pass` —— 强制跳过骨架阶段，单阶段直接实现（棕地缺省启用）
+- `--review-depth=quick|standard|deep` —— 覆盖独立评审深度（命中安全/核心架构路径时自动升档 `deep`）
 
-### 阶段 1: Walking Skeleton(并行骨架)
-
-每个 worker 实现一个端点(返回 mock)或一个事件(能传递)。**目标:** 端到端跑通流程。**严格禁止:** 写任何业务逻辑。
-
-### 阶段 2: 填充真实逻辑(并行)
-
-每个 worker 在骨架基础上替换 mock 为真实实现。**目标:** OpenAPI 契约 100% 满足。
-
-### 阶段 3: 自动验证
-
-对照 OpenAPI 契约 + 流程图检查,跑测试与构建。每条命令记一行 PASS/FAIL/PRE-EXISTING;主会话亲自复核关键命令后才算通过。
-
-### 阶段 4: 独立评审
-
-验证通过后,主会话直接派发 `ql-reviewer`(全新上下文)给三结论(契约合规/正确性/一致性);critical 修复后复审,最多 2 轮。
-
-**默认行为:** 阶段 1 → 阶段 2 → 阶段 3 → 阶段 4 全自动。
-
-**标志:**
-- `--skeleton-only` —— 仅执行阶段 1
-- `--fill-only` —— 仅执行阶段 2(假设骨架已存在)
-
-**并发控制:**
-- 默认从 `config.json` 读取 `max_concurrent`(默认 5)
-- 同波次任务数 > max_concurrent 时自动分裂
-
-**产出:**
+**产出：**
 - 实际代码
-- `.qiling/planning/build/skeleton-report.md`
+- `.qiling/planning/build/plan.json` 与 `briefs/<task-id>.md`
+- `.qiling/planning/build/skeleton-report.md`（双阶段时）
 - `.qiling/planning/build/fill-report.md`
 - `.qiling/planning/build/verification.md`
-- `.qiling/planning/build/review.md`
-- `.qiling/planning/build/waves/<wave-id>-<task>.md`(每个 worker 一份)
+- `.qiling/planning/build/review-package.md` 与 `review.md`
+- `.qiling/planning/build/waves/<wave-id>-<task>.md`
 
-**下一步:** `/ql-deliver`
+**下一步：** `/ql-deliver`
 </objective>
 
 <execution_context>
@@ -71,5 +49,5 @@ requires: [ql-deliver]
 
 <process>
 端到端执行。
-保留所有工作流门控(波次并行、骨架先行、填充、验证、独立评审)。
+保留所有工作流门控（确定性预编译、波次并行、单次新鲜验证、预打包独立评审）。
 </process>
