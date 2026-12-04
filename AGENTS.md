@@ -14,7 +14,7 @@
 
 <!-- ql:managed:start -->
 
-## 器灵工作流管控(QiLing Workflow v0.29.0)
+## 器灵工作流管控(QiLing Workflow v0.30.0)
 
 > 本块由器灵从项目工件自动渲染(`<!-- ql:managed:start/end -->` 之间),请勿手改;
 > 更新方式:重跑 `/ql-init` 或 `node <插件>/scripts/agents.mjs`。块外是你的手写区,器灵永不修改。
@@ -51,12 +51,12 @@
 
 ### 契约与决策(改行为前必读)
 
-- 契约:`.qiling/planning/context/openapi.yaml` v1.3.0(33 端点)——改端点先改契约
+- 契约:`.qiling/planning/context/openapi.yaml` v1.4.0(33 端点)——改端点先改契约
 - 决策账本:`.qiling/planning/context/decisions.md`(append-only;推翻旧决策须走"取代 D-N"流程)
 
 ### 当前位置(快照,提取自 STATE.md)
 
-- 状态:shipped · 阶段:1 · 最近活动:ddd-preference completed(DDD 偏好前置到全流程:ddd-review.mjs 新增 --assess 功能级适配判定, 输出文本/规模/结构信号 + recommended/optional/not-needed 建议;按 config.json 的 ddd.enabled 把 DDD 偏好注入 ql-design 聚合边界四问 / ql-build 四条实现约束 / ql-review 四项一致性检查 / ql-fix 三条结构约束 / ql-replace 聚合防拆散 / ql-doc 领域模型小节;按功能判定而非项目开关; 契约 1.3.0 / 33 端点,决策 D22)
+- 状态:shipped · 阶段:1 · 最近活动:upgrade-consolidated completed(升级操作收进 /ql-update:/ql-update 从「工件迁移」扩展为 三处产物收尾——①工件迁移 migrate.mjs ②AGENTS.md 管理块重渲染 agents.mjs --check 后 重渲染 ③ZCode 动态工作流 install-workflows.mjs --check 后按漂移类型分流(仅版本用 --refresh,模板变更才重投放);三处互不阻断;next.md 新增决策表 8b 行覆盖「锚点已存在 但落后」场景;契约 1.4.0 / 33 端点,决策 D23)
 - 文档树:`.qiling/docs/`(16 章 / 5 篇)——ZCode 中说"打开文档面板"即可视化阅读
 - 位置推导:`/ql-next`(只读零副作用)
 

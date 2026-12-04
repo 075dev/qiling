@@ -5,6 +5,40 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.30.0] - 2026-12-04
+
+### 升级操作收进 ql-update（add-011）
+
+**背景:** 用户要求"将插件升级所需要的操作,放置在 ql-update 中"。实查发现三件套不一致——`SKILL.md` 提了工作流刷新,但 `workflows/update.md` 与 `commands/ql-update.md` 完全没有;而**AGENTS.md 管理块重渲染**这条升级必做项三处全缺。后果是插件升级后,宿主每轮会话注入的触发表、宪法铁律、契约版本仍停在旧版。
+
+### 变更
+
+`/ql-update` 从"工件迁移"扩展为**三处产物收尾**,并明确三者互不阻断:
+
+| 受影响面 | 载体 | 脚本 | 不同步的后果 |
+|----------|------|------|--------------|
+| 项目工件 | `.qiling/planning/` | `migrate.mjs` | 旧格式字段被新脚本误读或忽略 |
+| AGENTS.md 管理块 | 项目根 `AGENTS.md` | `agents.mjs` | 宿主每轮注入过时的触发表/铁律/契约版本 |
+| ZCode 动态工作流 | `~/.zcode/workflows/` + `~/.zcode/qiling/` | `install-workflows.mjs` | 工作流调用旧版脚本签名,静默失效 |
+
+- **`workflows/update.md` 重写**:步骤从 5 步扩为 7 步,新增"步骤 4 重渲染 AGENTS.md 管理块(升级必做)"与"步骤 5 刷新动态工作流",环境确认覆盖三处状态
+- **`commands/ql-update.md`**:objective 改为三处收尾表,新增 `--skip-agents` 标志
+- **`skills/ql-update/SKILL.md`**:同步三处产物表与七步流程
+- **`workflows/next.md`**:新增决策表第 8b 行——锚点已存在但落后当前插件版本、或 AGENTS.md/工作流漂移时也指向 `/ql-update`(原表只覆盖"无锚点",升级后若锚点已在就永远发现不了)
+- **契约 1.3.0 → 1.4.0**:`/commands/ql-update` 描述与参数面(`dry-run`/`skip-agents`/`skip-workflows`)同步;`/commands/ql-next` 决策表行数 17 → 18
+
+### 纪律（写入 update.md 边界段）
+
+- **不存在的不创建** —— 未初始化项目不凭空塞 AGENTS.md 与全局工作流
+- **手写区一个字都不动** —— AGENTS.md 管理块之外永不修改
+- **三处互不阻断** —— 某步失败不阻止其余步骤,报告中如实标注哪一步失败
+- **按漂移类型分流** —— 仅版本变更用 `--refresh`(工作流文件零改动);模板变更才完整重投放
+
+### 验证
+
+- 端到端实测(临时项目,`ql_version: 0.20.0`):工件迁移正确备份并补 `inline_threshold` → AGENTS.md `--check` 报漂移(退出码 1)、重渲染后退出码 0 → 工作流 `--check` 无漂移
+- 全套 15 项自检全绿
+
 ## [0.29.0] - 2026-12-04
 
 ### DDD 偏好前置到全流程(add-010)

@@ -72,6 +72,7 @@ grep -l "status: blocked" .qiling/planning/bugfix/*.md 2>/dev/null
 | 6 | 有 `.qiling/planning/` 但**无 STATE.md**(常见:目录里只有 bugfix/、add/ 等旁路工件,主线从未初始化) | 残缺的 `.qiling/planning/`,主线未初始化 | 新设计 → `/ql-design`;接手存量代码 → `/ql-scan`。**不是** `/ql-update`——迁移不代建核心工件,指过去只会空转 |
 | 7 | STATE.md 存在但**无 config.json** | 工作流配置缺失(派发阈值等一直在走默认值) | 从插件 `templates/config.json` 复制默认值到 `.qiling/planning/config.json`,再跑 `/ql-update` 补齐格式字段 |
 | 8 | STATE.md 存在且无 `ql_version` 锚点 | 项目建于旧版器灵,工件格式未随插件升级 | `/ql-update`(幂等:dry-run 预览 → 自动备份 → 迁移;已是最新时零改动) |
+| 8b | STATE.md 的 `ql_version` **落后**当前插件版本,或 AGENTS.md 管理块的契约版本落后,或已投放工作流 `--check` 报版本漂移 | 插件已升级,但项目工件 / AGENTS.md 管理块 / 动态工作流未跟上(三处各自独立漂移) | `/ql-update`(三处一并收尾;仅版本漂移时工作流只 `--refresh` 重写 root.json) |
 | 9 | verification.md 存在且 `verified_at_commit` 落后 HEAD | 验证已 STALE | 重跑验证 → `/ql-build`(验证阶段) |
 | 10 | verification `status: gaps_found` | 验证未通过 | 修复差距 → `/ql-build` 或按报告修复建议 |
 | 11 | review.md `verdict: criticals_found` | 评审有未闭环 critical | 按处置账本修复 → 复审(`/ql-build` 阶段 4) |
