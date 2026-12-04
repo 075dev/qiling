@@ -168,6 +168,7 @@ npm scripts:`npm run ddd`(审阅)、`npm run ddd:test`(脚本自测)。
 - **0.27.0(add-008):** 命令三件套(`commands/ql-ddd.md`、`workflows/ddd.md`、`skills/ql-ddd/SKILL.md`)+ Dynamic Workflow 模板 `templates/workflows/ql-ddd.dwf.ts`;零依赖 `scripts/ddd-review.mjs`(四维度检测 + 评分 + JSON/Markdown 双产出 + 24 项自测断言);npm scripts `ddd` / `ddd:test`;`validate.mjs` 清单扩 ql-ddd / ddd.md / ql-ddd.dwf.ts;契约 30→32 端点(1.1.0)+ `DddReviewSummary` schema;`decisions.md` D20;`scripts/agents.mjs` 触发表新增 DDD 场景;README / ARCHITECTURE 目录树与计数同步。
 - **精度修正:** 上帝模块阈值首版误报本仓库 `scripts` 模块为 critical,收紧出度/入度阈值后误报消除(得分 90 / A 级 / 1 条 info)。
 - **文档树适配:** 审阅章骨架对齐 `docsmap --check` 的最小骨架;审阅章复用同号原地覆写,避免反复审阅在 `chapters/` 累积重复章节。
+- **bugfix-002(2026-12-05):** 动态工作流模板(7 套)占位符守卫字面量补显式 `: string` 注解——省略时 TS 字面量狭窄推断使渲染后 `QL_PLUGIN_ROOT === marker` 成无重叠类型比较(TS2367),saved 调用编译失败且 `--check` 测不到编译层;`install-workflows.mjs` 自测新增全模板回归锁定断言(注解必须存在 + 无注解必须不存在),revert 任一模板自测即红。
 
 ## 附录 B · 演进史(只增不清)
 

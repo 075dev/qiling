@@ -29,6 +29,8 @@ waves_executed: 0(内联单轮)
 ## 当前位置
 阶段: 1(add-001 → add-003 均 shipped → fix-001 shipped,0.25.1 修复轮 → 0.26.0 发版 → add-008 DDD 结构审阅,0.27.0 → add-009 动态工作流接入 ZCode 发现机制,D21)→ 下一步:按需发版/推送;后续改进候选(契约 linter verify:contract / 多任务在途状态机 / 宿主 hooks 自动校验)见 CHANGELOG 0.25.1 留档
 
+bugfix-002(2026-12-05):动态工作流 7 套模板占位符守卫补 `: string` 注解,修复渲染后 TS2367 编译失败(saved 调用不可用而 `--check` 无漂移的静默缺陷);`install-workflows.mjs` 自测新增全模板回归锁定断言。
+
 ## Clarity Breakdown(冻结门评分,2026-09-20)
 
 | 维度 | 分 | 依据 |

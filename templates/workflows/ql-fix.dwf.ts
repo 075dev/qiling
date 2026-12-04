@@ -28,7 +28,7 @@ const QL_PLUGIN_ROOT = "__QL_PLUGIN_ROOT__";
  */
 function resolveScript(configured: string, fallback: string): string {
   if (configured.length === 0) return fallback;
-  const marker = "__QL_PLUGIN_ROOT__";
+  const marker: string = "__QL_PLUGIN_ROOT__";
   if (configured.startsWith(marker)) {
     const rel = configured.slice(marker.length);
     return QL_PLUGIN_ROOT === marker ? "." + rel : QL_PLUGIN_ROOT + rel;

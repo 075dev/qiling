@@ -106,8 +106,10 @@ export function collectScriptNames(templateSources) {
 
 /**
  * 把模板渲染为可运行版本。
- * 需要替换两处,且**不能**碰 resolveScript 里的 `const marker = "__QL_PLUGIN_ROOT__";`
- * (那是占位符回退判定的字面量,替换掉会让解析逻辑失效):
+ * 需要替换两处,且**不能**碰 resolveScript 里的 `const marker: string = "__QL_PLUGIN_ROOT__";`
+ * (那是占位符回退判定的字面量,替换掉会让解析逻辑失效;
+ *  显式 `: string` 注解不可省——省略后 TS 字面量狭窄推断会让渲染后的
+ *  `QL_PLUGIN_ROOT === marker` 变成两个不重叠字面量类型比较,TS2367 编译失败):
  *   1. `const QL_PLUGIN_ROOT = "__QL_PLUGIN_ROOT__";`  → 稳定入口 / 真实插件根
  *   2. 元数据 args 里的 `default: __QL_PLUGIN_ROOT__/scripts/x.mjs` → 同上(便于宿主列表显示)
  */
@@ -352,7 +354,16 @@ function runSelfTest() {
     assert(buildSrc.includes(`const QL_PLUGIN_ROOT = "${toPosix(stableDir)}";`),
       '占位符应替换为稳定入口路径');
     assert(!buildSrc.includes(toPosix(fakePluginRoot)), '全局工作流不得烘焙真实插件根(升级会失效)');
-    assert(buildSrc.includes(`const marker = "${PLACEHOLDER}";`), '解析函数的回退判定字面量必须保留');
+    assert(buildSrc.includes(`const marker: string = "${PLACEHOLDER}";`), '解析函数的回退判定字面量必须保留');
+    // 回归锁定(bugfix-002):无注解形式经渲染后触发 TS2367(字面量狭窄推断使
+    // QL_PLUGIN_ROOT === marker 成为无重叠类型比较),任何模板回归到无注解形式都必须在此变红
+    for (const name of expectedTemplates) {
+      const src = readFileSync(join(targetDir, name), 'utf8');
+      assert(src.includes(`const marker: string = "${PLACEHOLDER}";`),
+        `${name} 的占位符守卫必须带 : string 注解(渲染后 TS2367 回归)`);
+      assert(!src.includes(`const marker = "${PLACEHOLDER}";`),
+        `${name} 不得出现无注解占位符守卫(渲染后 TS2367 回归)`);
+    }
 
     // 3. 稳定入口内容:root.json 指向真实插件根,转发器按脚本名生成
     const rootJson = JSON.parse(readFileSync(join(stableDir, 'root.json'), 'utf8'));
