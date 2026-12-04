@@ -88,7 +88,7 @@
 openapi: 3.1.0
 info:
   title: 器灵 Zcode 工作流插件(qiling)
-  version: 1.4.0
+  version: 1.5.0
   description: |
     非 HTTP 项目,契约字段按转译表理解(workflows/design.md 步骤 3)。
 
@@ -713,10 +713,12 @@ paths:
         ④通用语言一致性(同义词组术语漂移与命名风格混用);产出
         .qiling/scan/ddd-report.json 与 .qiling/docs/chapters/chapter-NN-ddd-audit.md(D20)。
 
-        `--assess`(D22):功能级 DDD 适配判定,不落盘、不改任何文件,只输出确定性信号
-        (文本关键词 / 规模 / 既有结构)与建议 verdict(recommended | optional |
-        not-needed)。按**功能**判定而非项目级开关,最终结论由 AI 结合讨论写入
-        .qiling/planning/config.json 的 ddd 段。
+        `--assess`(D22/D24):功能级 DDD 适配判定,不落盘、不改任何文件,只输出两轴
+        确定性信号与三档建议 verdict——两轴为 domain(领域化:业务专属概念还是技术支撑)
+        与 entry(收束需要:多入口写同一批对象 + 跨入口不变量,即聚合根存在的理由);
+        三档为 full(核心域:两轴均达标,全套战术模式)/ light(支撑域:仅一轴达标,简单
+        模型+单收束点)/ avoid(通用域/CRUD/技术模块)。按**功能**判定而非项目级开关,
+        最终结论由 AI 结合讨论写入 .qiling/planning/config.json 的 ddd 段(enabled/mode/verdict)。
       parameters:
         - name: dimensions
           in: query
@@ -1071,22 +1073,30 @@ components:
 
     DddFitAssessment:
       type: object
-      description: /scripts/ddd-review --assess 的功能级 DDD 适配判定结果(D22)
+      description: /scripts/ddd-review --assess 的功能级 DDD 适配判定结果(D22 两轴;D24 三档)
       required: [score, verdict, signals, confidence]
       properties:
         feature: { type: string, description: 被判定的功能描述 }
-        score: { type: integer, description: 信号分(0-100,仅作参考) }
+        score: { type: integer, description: 两轴聚合分(0-100,仅作参考;新消费方应读 scores) }
+        scores:
+          type: object
+          description: 两轴分值(D24 判定的核心输出)
+          required: [domain, entry]
+          properties:
+            domain: { type: integer, description: 领域化轴(业务专属概念 vs 技术支撑),0-100 }
+            entry: { type: integer, description: 收束需要轴(多入口写同一批对象+跨入口不变量),0-100 }
         verdict:
           type: string
-          enum: [recommended, optional, not-needed]
-          description: 脚本建议(最终由 AI 结合讨论判定)
+          enum: [full, light, avoid]
+          description: 三档建议(full=核心域全套战术模式;light=支撑域简单模型+单收束点;avoid=通用域/CRUD/技术模块)。最终由 AI 结合讨论判定
         signals:
           type: array
-          description: 命中信号清单(文本/规模/结构三类)
+          description: 命中信号清单(两轴 × 文本/规模/结构)
           items:
             type: object
-            required: [kind, weight, reason]
+            required: [axis, kind, weight, reason]
             properties:
+              axis: { type: string, enum: [domain, entry], description: 所属轴 }
               kind: { type: string, enum: [text, scale, structure], description: 信号类别 }
               weight: { type: integer, description: 对分值的贡献(可为负) }
               reason: { type: string, description: 可读的判定依据 }

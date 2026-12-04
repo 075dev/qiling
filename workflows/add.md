@@ -72,7 +72,7 @@ ls .qiling/docs/chapters/ 2>/dev/null
 
 **落点判定记录到 `.qiling/planning/add/NNN-<slug>.md`**(指定/自动/询问,证据是什么)。
 
-**DDD 适配判定(决策 D22)** —— 定位完成后、补契约之前做一次:
+**DDD 适配判定(决策 D22/D24)** —— 定位完成后、补契约之前做一次:
 
 ```bash
 node <插件路径>/scripts/ddd-review.mjs --assess --json \
@@ -81,8 +81,8 @@ node <插件路径>/scripts/ddd-review.mjs --assess --json \
 ```
 
 - 若既有代码已按 DDD 组织(`manifest.json` 显示 ≥2 个分层模块),**新功能默认沿用 DDD 结构**,即 `ddd.enabled=true` 无需再问
-- 若既有代码未分层、而信号分 ≥60(状态机/不变式/多实体一致性),`AskUserQuestion` 询问是否**本次**引入 DDD(不改造存量,只让新增部分按 DDD 组织)
-- 判定结论写入 `config.json` 的 `ddd` 段(`enabled`/`scope`/`verdict`/`assessed_at`),供后续 build/review 读取
+- 若既有代码未分层、而两轴均达标(领域化 + 收束需要),`AskUserQuestion` 询问是否**本次**引入 DDD(不改造存量,只让新增部分按 DDD 组织)
+- 判定结论写入 `config.json` 的 `ddd` 段(`enabled`/`mode`/`scope`/`verdict`/`assessed_at`),供后续 build/review 读取:`full`(核心域)全量约束,`light`(支撑域)只保分层方向+收束唯一+通用语言,`avoid` 不引入
 - **定位到哪个限界上下文** —— 若 `ddd.enabled=true`,定位结论里必须写明本次功能归属的上下文/聚合,而非仅"第几章"
 
 ## 步骤 3: 补契约（支持增量草案 `changes/` 隔离或就地修订，D17）

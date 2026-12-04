@@ -85,7 +85,7 @@ node <插件路径>/scripts/review-pack.mjs --root <项目根> [--depth quick|st
 
 **串行铁律：** 验证与评审严格串行——所有验证命令退出后才派发评审，评审期间不并行跑重型测试。
 
-**DDD 实现约束（D22，仅当 `config.json` 的 `ddd.enabled=true` 时生效）：** 把四条写进每张 worker 任务卡——①分层单向依赖（domain 不得依赖 application/infrastructure）；②按聚合组织（领域规则不外泄到 service/controller）；③跨聚合用领域事件或 ID 引用，不直接持有对方根对象；④沿用既有通用语言，不为同一概念新造同义词。违反者在 fill-report 显式标注，交 `/ql-review` 的 DDD 一致性检查复核。
+**DDD 实现约束（D22/D24，按 `config.json` 的 `ddd.mode` 档位生效）：** `full`（核心域）六条——分层单向、按聚合组织（行为不外泄）、一次事务只改一个聚合、默认值对象按需实体、收束入口唯一、沿用既有术语；`light`（支撑域）三条——分层单向、收束入口唯一、沿用既有术语。违反者在 fill-report 显式标注，交 `/ql-review` 的 DDD 一致性检查复核。
 
 **产出：**
 - 实际代码

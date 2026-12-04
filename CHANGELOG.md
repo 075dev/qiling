@@ -5,6 +5,37 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.31.0] - 2026-12-05
+
+### DDD 判定重构为「两轴三档」，全流程判据按权威调查重锚（add-012）
+
+**背景:** 用户追问"DDD 的真正核心都有什么"，并要求先调查再改。调研 Evans 官方框架（[domain-driven-design.org](https://domain-driven-design.org/zh/ddd-concept-reference.html) / [ddd.academy](https://ddd.academy/blog/what-is-ddd-by-eric-evans)）、[Microsoft Azure 战术 DDD](https://learn.microsoft.com/en-us/azure/architecture/microservices/model/tactical-domain-driven-design)、Vernon《Effective Aggregate Design》与 Khononov 子域理论后确认三件事（决策 D24）：
+
+1. 原判定器测的是**复杂度症状**而非**领域性本质**——"导出任务状态机"这类纯技术模块会因"状态机"词被误判
+2. 聚合的权威定义恰是"生命周期强一致 + 修改规则强关联，外部修改经聚合根统一处理"——即用户直觉的"统一收束出入口"
+3. 子域分类天然给出投入档位（核心域全套 / 支撑域简单模型 / 通用域买现成），二值开关丢失了这层信息
+
+### 变更
+
+- **`--assess` 判定器重构为两轴**：
+  - **领域化（domain）**——业务专属概念（审批/结算/风控等业务行为词 +）vs 技术支撑/数据搬运/展示层（工具/报表/文案 −）
+  - **收束需要（entry）**——多入口写同一批对象 + 跨入口不变量（不变式/状态流转 +，只读 −）
+  - 输出新增 `scores: {domain, entry}`；`score` 语义变为两轴聚合值
+- **verdict 三档**（对齐子域理论）：`full`（核心域：两轴均达标）/ `light`（支撑域：仅一轴达标）/ `avoid`（通用域/CRUD/技术模块）。替换旧 `recommended`/`optional`/`not-needed`
+- **`config.json` 的 `ddd` 段新增 `mode` 字段**（`full`/`light`），六处流程按档位分级消费：
+  - design：`full` 六问 / `light` 三问（聚合边界+收束入口+通用语言）；追问补**独立生命周期**聚合成员判据与**默认值对象按需实体**
+  - build-fill worker 约束：`full` 六条（新增 Vernon 两条：一次事务只改一个聚合、默认值对象按需实体）/ `light` 三条
+  - review + `ql-reviewer` 代理：`full` 六项（新增**事务边界**与**贫血检测**）/ `light` 三项
+  - fix：第 3 条"不绕过聚合根"仅 `full` 生效；replace：事务边界检查仅 `full` 生效
+  - doc：聚合清单与不变式仅 `full` 才写
+- **审阅器贫血判定升级为行为封装视角**：新增对疑似实体文件（domain/model 目录或含 Entity 命名）的方法定义检测——≥3 个实体文件全部无方法 = 业务逻辑外泄（warning），过半无方法 = info。词表缺失检测保留
+- **契约 1.4.0 → 1.5.0**：`DddFitAssessment` 新增 `scores` 两轴与三档 `verdict` 枚举，signals 增 `axis` 维度；`/scripts/ddd-review` 描述同步
+
+### 验证
+
+- 自测 34 项断言（新增 4 个调查锚定用例）：订单履约审批 → `full`；导出任务状态机 → `light`（不再被"状态机"词误判为 full）；只读订单报表 → `avoid`；纯 CRUD 单点 → `avoid`
+- 全套 15 项自检全绿
+
 ## [0.30.0] - 2026-12-04
 
 ### 升级操作收进 ql-update（add-011）

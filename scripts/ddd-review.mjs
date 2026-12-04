@@ -360,6 +360,18 @@ function checkTactical(root, manifest) {
   stats.scannedFiles = uniqueFiles.length;
 
   const perModule = new Map();
+  // 行为封装检测(D24):贫血模型的本质是"业务逻辑写在实体外",故对疑似实体文件
+  // (类名含 Entity/实体,或位于 domain/model 目录)统计方法定义——只有字段没有行为即贫血信号。
+  const entityFiles = [];
+  const ENTITY_FILE_RE = /(^|\/)(domain|model|entities|aggregates)(\/|$)/i;
+  const ENTITY_NAME_RE = /(entity|实体)/i;
+  // 各语言的方法定义形态(保守起见只认"实体类内部"的行为)
+  const BEHAVIOR_RES = [
+    /(?:public|private|protected|internal)\s+(?:async\s+)?[A-Za-z_<>\[\], ]+\s+\w+\s*\(/, // TS/Java/C#
+    /(?:def|fn|func)\s+\w+\s*\(/, // Python/Rust/Go
+    /^\s*(?:async\s+)?\w+\s*\([^)]*\)\s*\{/m, // JS 对象方法简写
+  ];
+
   for (const abs of uniqueFiles) {
     const raw = readSafe(abs);
     if (!raw) continue;
@@ -371,6 +383,14 @@ function checkTactical(root, manifest) {
         const mid = mod ? mod.id : '(未归属模块)';
         perModule.set(mid, (perModule.get(mid) || 0) + 1);
       }
+    }
+    // 疑似实体文件收集(供贫血判定)
+    const isEntityLike = ENTITY_FILE_RE.test(rel) || ENTITY_NAME_RE.test(abs.split(/[\\/]/).pop() || '');
+    if (isEntityLike) {
+      const hasBehavior = BEHAVIOR_RES.some((re) => re.test(raw));
+      // 只有属性/字段/接口声明而无任何方法定义 → 数据袋
+      const looksDataOnly = !hasBehavior;
+      entityFiles.push({ rel, hasBehavior, looksDataOnly });
     }
   }
 
@@ -398,6 +418,30 @@ function checkTactical(root, manifest) {
       suggestion: '为核心业务概念引入聚合根与值对象，将不变量与业务规则收敛进领域模型',
     });
   } else {
+    // 贫血判定升级为行为封装视角(D24):疑似实体文件只有字段没有方法 = 业务逻辑外泄信号
+    const dataOnly = entityFiles.filter((f) => f.looksDataOnly);
+    const withBehavior = entityFiles.length - dataOnly.length;
+    stats.entityFiles = entityFiles.length;
+    stats.entityFilesWithBehavior = withBehavior;
+    if (entityFiles.length >= 3 && withBehavior === 0) {
+      findings.push({
+        dimension: 'tactical',
+        rule: 'anemic-domain',
+        severity: 'warning',
+        where: dataOnly.slice(0, 5).map((f) => f.rel).join(', '),
+        what: `检出 ${entityFiles.length} 个疑似实体文件但全部只有字段/声明、无任何方法定义——业务规则大概率外泄在服务层（贫血领域模型）`,
+        suggestion: '把校验、状态流转、不变量检查等行为移回实体/聚合根内部；外部服务只做编排',
+      });
+    } else if (entityFiles.length >= 3 && withBehavior < entityFiles.length / 2) {
+      findings.push({
+        dimension: 'tactical',
+        rule: 'anemic-domain',
+        severity: 'info',
+        where: dataOnly.slice(0, 5).map((f) => f.rel).join(', '),
+        what: `${entityFiles.length} 个疑似实体文件中仅 ${withBehavior} 个含行为定义，多数实体是纯数据袋`,
+        suggestion: '优先给承载不变量的核心实体补充领域行为',
+      });
+    }
     if (stats.aggregateRoot === 0) {
       findings.push({
         dimension: 'tactical',
@@ -518,18 +562,28 @@ function clampScore(n) {
   return Math.max(0, Math.min(100, Math.round(n)));
 }
 
-// ---------- 功能级 DDD 适配判定(add-010,决策 D22) ----------
+// ---------- 功能级 DDD 适配判定(add-010,决策 D22;add-012 重构为两轴,决策 D24) ----------
 
 /**
  * 判定"本次功能是否需要按 DDD 实现"(按功能判定,不按项目开关)。
  *
- * 纪律:脚本只产出**确定性信号 + 分值**,不替用户拍板业务语义;
+ * 两轴判定(D24)——DDD 的成立条件不是"业务够复杂",而是两个正交问题同时成立:
+ *   ① domain  领域化 —— 这是业务领域(有专属业务概念与业务行为),还是技术支撑/数据搬运/展示层?
+ *   ② entry   收束需要 —— 该领域的访问是否散落多处,需要统一收束出入口(聚合根)守住一致性?
+ *
+ * 聚合存在的理由恰好就是这两条:聚合是领域概念的边界,聚合根是该边界的唯一出入口。
+ * 只满足复杂度而两轴皆弱的(如导出任务状态机)不该按业务聚合组织;
+ * 领域成立但纯只读的(如订单报表)收束无收益。
+ *
+ * verdict 三档(贴子域理论,决策 D24):
+ *   domain ≥50 且 entry ≥50 → full    —— 核心域:领域成立且需收束,全套战术模式(聚合根/值对象/领域事件)
+ *   恰一轴 ≥50              → light   —— 支撑域:领域成立但收束弱(简单模型+单收束点)或反之
+ *   双轴 <50                 → avoid   —— 通用域/CRUD/技术模块:买现成或直接 CRUD,勿套 DDD
+ *
+ * 纪律:脚本只产出**确定性信号 + 两轴分值**,不替用户拍板业务语义;
  * 最终 verdict 由 AI 结合信号与讨论内容判定,并把结论写入 config.json。
  *
- * 信号来源(全部确定性,零 AI):
- *   - 文本信号:功能描述/契约路径/schema 名里的领域复杂度词汇
- *   - 结构信号:既有代码是否已有分层/聚合/仓储(manifest)
- *   - 规模信号:本次涉及端点/实体数量
+ * 注意:中文不适用 \b 词边界(中文非 \w),故中文关键词不加边界。
  */
 export function assessDddFit(options = {}) {
   const root = toAbsDir(options.root || process.cwd());
@@ -543,63 +597,89 @@ export function assessDddFit(options = {}) {
   const entities = Array.isArray(options.entities) ? options.entities : [];
 
   const signals = [];
-  let score = 0;
+  const scores = { domain: 0, entry: 0 };
+  const hit = (axis, kind, weight, reason) => {
+    scores[axis] += weight;
+    signals.push({ axis, kind, weight, reason });
+  };
 
-  // 1. 文本信号:领域复杂度词汇(业务规则密集处才值得建模型)
-  // 注意:中文不适用 \b 词边界(中文非 \w),故中文关键词不加边界;英文用 (?<![a-z])/(?![a-z]) 界定。
-  const DOMAIN_COMPLEXITY = [
-    [/(workflow|state\s*machine|状态机|审批|流转|生命周期)/i, 25, '涉及状态机/流程流转——边界与不变式需要显式建模'],
-    [/(invariant|不变式|业务规则|校验规则|policy|策略)/i, 25, '业务规则/不变式密集——适合用聚合守住一致性边界'],
-    [/(aggregate|聚合|entity|实体|value\s*object|值对象)/i, 20, '显式提到聚合/实体/值对象——战术建模意图明确'],
-    [/(bounded\s*context|限界上下文|subdomain|子域|domain\s*model|领域模型)/i, 25, '显式提到限界上下文/子域——需要划分边界'],
-    [/(multi-?tenant|多租户|permission|权限|role|角色|audit|审计)/i, 15, '涉及权限/租户/审计——跨切面易侵蚀边界'],
-    [/(report|报表|export|导出|import|导入|sync|同步|etl)/i, 5, '偏数据搬运/报表——通常不需要重模型'],
-    [/(crud|增删改查|simple|简单|配置项|文案|样式)/i, -20, '偏 CRUD/展示层——DDD 建模成本大概率不划算'],
-  ];
   const corpus = [feature, ...endpoints, ...entities].join(' ');
-  for (const [re, weight, reason] of DOMAIN_COMPLEXITY) {
-    if (re.test(corpus)) {
-      score += weight;
-      signals.push({ kind: 'text', weight, reason });
-    }
+
+  // ① 领域化轴:业务行为词是最强领域迹象(有业务行为才有领域模型可言)
+  const DOMAIN_POSITIVE = [
+    [/(审批|流转|生命周期|业务规则|结算|风控|核算|赔付|退换|履约|营销|定价|授信)/i, 40, '业务行为词(审批/流转/结算/风控…)——这是有专属业务行为的领域'],
+    [/(aggregate|聚合根?|value\s*object|值对象|bounded\s*context|限界上下文|subdomain|子域|领域模型)/i, 20, '显式 DDD 意图词(聚合/限界上下文/领域模型)——建模意图明确'],
+  ];
+  const DOMAIN_NEGATIVE = [
+    [/(report|报表|export|导出|import|导入|sync|同步|etl|备份|迁移数据|搬运)/i, -25, '数据搬运/报表性质——是领域的"读通道"而非领域本身'],
+    [/(工具|util|中间件|日志|log|格式化|解析|lint|缓存|cache|hook|插件机制)/i, -20, '技术支撑能力——不具备独立业务概念,按领域组织反而别扭'],
+    [/(文案|样式|配置项|展示|提示语|埋点|主题)/i, -15, '展示/配置层——无业务行为'],
+  ];
+
+  // ② 收束需要轴:多处访问同一领域、且一致性必须守住,才有"统一出入口"的收益
+  const ENTRY_POSITIVE = [
+    [/(invariant|不变式|一致性|口径|同时成立|互斥|叠加规则)/i, 30, '不变式/口径一致——规则必须跨入口成立,不收束守不住'],
+    [/(state\s*machine|状态机|状态流转|生命周期)/i, 25, '状态流转——状态必须一处管,否则多点乱序流转'],
+    [/(多租户|权限|角色|鉴权|审计|并发冲突|竞态)/i, 15, '多点访问需统一鉴权/审计口径'],
+  ];
+  const ENTRY_NEGATIVE = [
+    [/(只读|查询|展示|报表|浏览)/i, -25, '只读/展示——无写入口,统一出入口无从谈起'],
+  ];
+
+  for (const [re, weight, reason] of DOMAIN_POSITIVE) {
+    if (re.test(corpus)) hit('domain', 'text', weight, reason);
+  }
+  for (const [re, weight, reason] of DOMAIN_NEGATIVE) {
+    if (re.test(corpus)) hit('domain', 'text', weight, reason);
+  }
+  for (const [re, weight, reason] of ENTRY_POSITIVE) {
+    if (re.test(corpus)) hit('entry', 'text', weight, reason);
+  }
+  for (const [re, weight, reason] of ENTRY_NEGATIVE) {
+    if (re.test(corpus)) hit('entry', 'text', weight, reason);
   }
 
-  // 2. 规模信号:端点/实体数量(单点 CRUD 不值得建聚合)
-  const scope = endpoints.length + entities.length;
-  if (scope >= 6) {
-    score += 20;
-    signals.push({ kind: 'scale', weight: 20, reason: `本次范围较大(${endpoints.length} 端点 / ${entities.length} 实体)——边界划分收益高` });
-  } else if (scope >= 3) {
-    score += 10;
-    signals.push({ kind: 'scale', weight: 10, reason: `本次范围中等(${scope} 项)——存在多实体协作` });
-  } else if (scope > 0 && scope <= 1) {
-    score -= 10;
-    signals.push({ kind: 'scale', weight: -10, reason: `本次范围极小(${scope} 项)——单点改动无需聚合` });
+  // 规模信号:实体数计入领域化轴(多实体协作是领域迹象),端点数计入收束轴(多写入口才有收束收益)
+  if (entities.length >= 3) {
+    hit('domain', 'scale', 20, `${entities.length} 个实体协作——领域概念成体系`);
+  } else if (entities.length >= 1) {
+    hit('domain', 'scale', 10, `${entities.length} 个业务实体——存在领域概念`);
+  }
+  if (endpoints.length >= 3) {
+    hit('entry', 'scale', 20, `${endpoints.length} 个端点操作同一批实体——访问已散落多处,需要统一收束`);
+  } else if (endpoints.length + entities.length > 0 && endpoints.length <= 1) {
+    hit('entry', 'scale', -15, `仅 ${endpoints.length} 个入口——单点访问,收束无收益`);
   }
 
-  // 3. 结构信号:既有代码是否已经在按 DDD 组织(棕地一致性)
+  // 结构信号:既有代码是否已在按 DDD 组织(棕地一致性,计入领域化轴)
   if (manifest && Array.isArray(manifest.modules)) {
     const layerHits = manifest.modules.filter((m) => detectLayer(m.path || '')).length;
     if (layerHits >= 2) {
-      score += 15;
-      signals.push({ kind: 'structure', weight: 15, reason: `既有 ${layerHits} 个模块已按分层组织——新代码应保持一致` });
+      hit('domain', 'structure', 15, `既有 ${layerHits} 个模块已按分层组织——新功能应保持领域化结构一致`);
     } else if (manifest.modules.length >= 3) {
-      signals.push({ kind: 'structure', weight: 0, reason: '既有代码未识别出分层结构——引入 DDD 需同时承担改造成本' });
+      hit('domain', 'structure', 0, '既有代码未识别出分层结构——引入 DDD 需同时承担改造成本');
     }
   } else {
-    signals.push({ kind: 'structure', weight: 0, reason: '无 manifest.json(未跑 /ql-scan)——结构信号缺失,判定置信度降低' });
+    hit('domain', 'structure', 0, '无 manifest.json(未跑 /ql-scan)——结构信号缺失,判定置信度降低');
   }
 
-  const bounded = Math.max(0, Math.min(100, score));
-  const verdict = bounded >= 60 ? 'recommended' : bounded >= 35 ? 'optional' : 'not-needed';
+  const domain = Math.max(0, Math.min(100, scores.domain));
+  const entry = Math.max(0, Math.min(100, scores.entry));
+  const verdict = domain >= 50 && entry >= 50
+    ? 'full'
+    : domain >= 50 || entry >= 50
+      ? 'light'
+      : 'avoid';
 
   return {
     feature: feature || null,
-    score: bounded,
+    // score 保留为两轴聚合值(向后兼容;新消费方应读 scores.domain / scores.entry)
+    score: Math.floor((domain + entry) / 2),
+    scores: { domain, entry },
     verdict,
     signals,
     confidence: manifest ? (feature ? 'medium' : 'low') : 'low',
-    note: 'verdict 为脚本建议;最终是否按 DDD 实现由 AI 结合讨论内容判定并写入 config.json 的 ddd.enabled',
+    note: '两轴判定:domain=领域化(业务领域还是技术支撑),entry=收束需要(访问是否散落多处、需统一出入口);verdict 为脚本建议,最终由 AI 结合讨论判定并写入 config.json 的 ddd.enabled',
   };
 }
 
@@ -944,28 +1024,48 @@ function runSelfTest() {
     try { runDddReview({ root: join(sandbox, 'nonexistent') }); } catch { threw = true; }
     assert(threw, 'manifest.json 缺失必须抛错并提示先跑 /ql-scan');
 
-    // ---- 功能级 DDD 适配判定(D22) ----
-    // 正例:状态机 + 不变式 + 聚合 + 多租户,规模较大 → recommended
+    // ---- 功能级 DDD 适配判定(D22 两轴;D24 三档) ----
+    // 用例 1(调查结论锚定):订单履约审批——业务行为 + 不变式 + 状态流转 + 多入口 → full(核心域)
     const fitHigh = assessDddFit({
       root: sandbox,
-      feature: '订单审批流转,涉及状态机与多租户权限,需要聚合根守住不变式',
-      endpoints: ['a', 'b', 'c', 'd', 'e'],
-      entities: ['Order', 'Payment'],
+      feature: '订单履约审批,状态流转涉及不变式与多租户权限,需要聚合根守住一致性',
+      endpoints: ['a', 'b', 'c', 'd'],
+      entities: ['Order', 'Delivery', 'Payment'],
     });
-    assert(fitHigh.verdict === 'recommended', `领域复杂功能应判定 recommended,实际 ${fitHigh.verdict}`);
-    assert(fitHigh.score >= 60, `领域复杂功能信号分应 ≥60,实际 ${fitHigh.score}`);
-    assert(fitHigh.signals.some((s) => s.kind === 'text'), '应产出文本信号(中文关键词必须能命中,不得受 \\b 词边界影响)');
-    assert(fitHigh.signals.some((s) => s.kind === 'scale'), '应产出规模信号');
-    assert(fitHigh.signals.some((s) => s.kind === 'structure'), '应产出结构信号(既有代码分层情况)');
+    assert(fitHigh.verdict === 'full', `订单履约应判定 full(核心域),实际 ${fitHigh.verdict}`);
+    assert(fitHigh.scores.domain >= 50 && fitHigh.scores.entry >= 50,
+      `full 需两轴均 ≥50,实际 domain=${fitHigh.scores.domain} entry=${fitHigh.scores.entry}`);
+    assert(fitHigh.signals.some((s) => s.axis === 'domain' && s.kind === 'text'), '领域化轴应产出文本信号(中文关键词必须能命中,不得受 \\b 词边界影响)');
+    assert(fitHigh.signals.some((s) => s.axis === 'entry' && s.kind === 'scale'), '收束轴应产出端点规模信号');
+    assert(fitHigh.signals.some((s) => s.axis === 'domain' && s.kind === 'structure'), '领域化轴应产出结构信号(既有代码分层情况)');
 
-    // 反例:纯 CRUD + 单点改动 → not-needed
+    // 用例 2:导出任务带状态机——只有复杂度、无领域语义 → 收束轴弱/领域轴弱,不得判 full(D24 关键回归)
+    const fitTech = assessDddFit({
+      root: sandbox,
+      feature: '导出任务重试状态机与并发冲突处理',
+      endpoints: ['retry', 'status', 'list'],
+      entities: ['ExportTask'],
+    });
+    assert(fitTech.verdict !== 'full',
+      `技术支撑模块(导出任务状态机)不应判 full,实际 ${fitTech.verdict}`);
+
+    // 用例 3:订单报表——领域词有但纯只读 → 收束轴受抑,至多 light
+    const fitReport = assessDddFit({
+      root: sandbox,
+      feature: '订单报表查询与导出,只读浏览',
+      endpoints: ['report'],
+      entities: ['Order'],
+    });
+    assert(fitReport.verdict === 'avoid' || fitReport.verdict === 'light',
+      `只读报表应判 avoid/light,实际 ${fitReport.verdict}`);
+
+    // 用例 4:纯 CRUD + 单点改动 → avoid
     const fitLow = assessDddFit({ root: sandbox, feature: '给按钮加个配置项,纯CRUD文案调整', endpoints: ['x'] });
-    assert(fitLow.verdict === 'not-needed', `纯 CRUD 小改动应判定 not-needed,实际 ${fitLow.verdict}`);
-    assert(fitLow.score < 35, `纯 CRUD 小改动信号分应 <35,实际 ${fitLow.score}`);
+    assert(fitLow.verdict === 'avoid', `纯 CRUD 小改动应判定 avoid,实际 ${fitLow.verdict}`);
 
     // 空输入:不得抛错,置信度应为 low
     const fitEmpty = assessDddFit({ root: join(sandbox, 'nonexistent') });
-    assert(fitEmpty.verdict === 'not-needed' && fitEmpty.confidence === 'low', '无 feature 且无 manifest 时应低置信度且不推荐');
+    assert(fitEmpty.verdict === 'avoid' && fitEmpty.confidence === 'low', '无 feature 且无 manifest 时应低置信度且不引入');
     assert(fitEmpty.signals.some((s) => s.reason.includes('未跑 /ql-scan')), '缺 manifest 应显式提示结构信号缺失');
   } finally {
     rmSync(sandbox, { recursive: true, force: true });
@@ -1023,11 +1123,12 @@ if (isMain) {
     if (opts.json) {
       console.log(JSON.stringify(result, null, 2));
     } else {
-      const label = { recommended: '建议按 DDD 实现', optional: '可选(收益不明确)', 'not-needed': '不建议引入 DDD' }[result.verdict];
-      console.log(`DDD 适配判定:${label}(信号分 ${result.score}/100,置信度 ${result.confidence})`);
+      const label = { full: '全套 DDD(核心域:领域成立且需收束)', light: '轻量 DDD(支撑域:仅一轴达标,简单模型+单收束点)', avoid: '不引入 DDD(通用域/CRUD/技术模块)' }[result.verdict];
+      const axisLabel = { domain: '领域化', entry: '收束' };
+      console.log(`DDD 适配判定:${label}(领域化 ${result.scores.domain} / 收束 ${result.scores.entry},置信度 ${result.confidence})`);
       if (result.signals.length > 0) {
         console.log('  信号:');
-        for (const s of result.signals) console.log(`    [${s.kind}] ${s.weight >= 0 ? '+' : ''}${s.weight}  ${s.reason}`);
+        for (const s of result.signals) console.log(`    [${axisLabel[s.axis]}·${s.kind}] ${s.weight >= 0 ? '+' : ''}${s.weight}  ${s.reason}`);
       }
       console.log(`  注:${result.note}`);
     }

@@ -1,16 +1,16 @@
 ---
 ql_state_version: '1.0'
-ql_version: '0.30.0'
+ql_version: '0.31.0'
 current_phase: 1
 status: shipped
 api_endpoints_count: 33
 event_messages_count: 7(+agents.synced,+change.staged)
 last_activity: >-
-  upgrade-consolidated completed(升级操作收进 /ql-update:/ql-update 从「工件迁移」扩展为
-  三处产物收尾——①工件迁移 migrate.mjs ②AGENTS.md 管理块重渲染 agents.mjs --check 后
-  重渲染 ③ZCode 动态工作流 install-workflows.mjs --check 后按漂移类型分流(仅版本用
-  --refresh,模板变更才重投放);三处互不阻断;next.md 新增决策表 8b 行覆盖「锚点已存在
-  但落后」场景;契约 1.4.0 / 33 端点,决策 D23)
+  ddd-two-axis completed(DDD 判定重构为两轴三档:ddd-review.mjs --assess 从复杂度单轴
+  重构为 领域化 domain × 收束需要 entry 两轴,verdict 三档 full/light/avoid 对齐子域
+  理论,config.json 的 ddd 段新增 mode;design 追问补独立生命周期判据与值对象优先;
+  build 约束补 Vernon 两条按 mode 分档;review/reviewer 同步分档;审阅器贫血判定升级为
+  行为封装视角;契约 1.5.0 / 33 端点,决策 D24)
 work_branch: ql/phase-1-spec-as-is-baseline
 base_sha: cc77cf49861d7d762bce7653463b953fd10337cf
 implementation_baseline: brownfield(spec-as-is,D4)

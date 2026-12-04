@@ -52,10 +52,10 @@ node <插件路径>/scripts/ddd-review.mjs --assess --json --feature "<功能描
   --endpoints "<本次端点>" --entities "<本次实体>"
 ```
 
-- 脚本只出确定性信号与建议（`recommended`/`optional`/`not-needed`），**业务语义由 AI 结合讨论判定**
-- 判定需要时（信号分 ≥60，或讨论确认存在状态机/不变式/多实体一致性边界）：追问**聚合边界、不变式、跨聚合协作方式、通用语言**四项，并把 `ddd.enabled=true` + `ddd.scope` + `ddd.verdict` 写入 `config.json`
-- 判定不需要时同样写 `ddd.enabled=false` + `verdict` 留痕
+- 脚本只出两轴确定性信号与三档建议——**领域化(domain)**(业务专属概念还是技术支撑)与**收束需要(entry)**(多入口写同一批对象、需统一收束出入口)；三档 **full**(核心域,全套战术模式)/**light**(支撑域,简单模型+单收束点)/**avoid**(通用域/CRUD/技术模块)，**业务语义由 AI 结合讨论判定**
+- 判定后写入 `config.json` 的 `ddd` 段：`full`/`light` → `enabled=true` + 对应 `mode`；`avoid` → `enabled=false` 留痕。均记 `scope`/`verdict`/`assessed_at`
 - **按功能判定，不是项目开关**：同一项目里不同功能可各自决定，未开启时后续 build/review/doc 完全不受影响
+- 判定为 full/light 时追加追问（light 只问前三问）：**聚合边界(成员判据=独立生命周期)**、**收束入口**、**通用语言**、不变式、实体 vs 值对象(默认值对象,按需升级)、跨聚合协作
 
 **不要讨论:**
 - 代码风格

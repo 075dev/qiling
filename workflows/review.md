@@ -73,18 +73,22 @@ node <插件路径>/scripts/review-pack.mjs --root . [--depth quick|standard|dee
 5. 三个独立结论:契约合规 / 正确性(结合包内静态预检补齐行为级 S1-S8)/ 代码库一致性;每个发现附 file:line 或命令证据
 6. 你不修改任何业务代码
 
-**DDD 一致性(决策 D22,仅当 config.json 的 `ddd.enabled=true` 时启用;否则完全跳过本节)**
+**DDD 一致性(决策 D22/D24,按 `config.json` 的 `ddd.mode` 档位启用;`avoid` 或未开启时完全跳过本节)**
 
-当本次功能判定为按 DDD 实现时,「代码库一致性」结论下必须额外检查四项,每项给出独立判定:
+`mode: full`(核心域)——「代码库一致性」结论下检查六项:
 
 | 检查项 | 判定标准 | 对应审阅规则 |
 |--------|----------|--------------|
 | **分层方向** | domain 不得反向依赖 application/infrastructure;无新增循环依赖 | `inverted-dependency` / `circular-dependency` |
 | **聚合完整性** | 每个聚合有明确聚合根;跨聚合只通过根引用;聚合内不变式由根守住 | `missing-aggregate-root` / `anemic-domain` |
+| **事务边界** | 一次事务只修改一个聚合;跨聚合协作经 ID 引用 + 领域事件(Vernon) | 新增行为级检查 |
+| **贫血检测** | 承载不变量的实体有领域行为,业务逻辑未外泄到 service/controller | `anemic-domain` |
 | **上下文边界** | 新代码归入既有上下文而非新建技术层目录(`services/`、`utils/`、`helpers/`) | `tech-layer-module` / `pseudo-shared-kernel` |
 | **通用语言** | 同一概念在本次变更中只用一种命名,不引入同义词漂移 | `synonym-drift` / `naming-style-mixed` |
 
-发现按既有 severity/confidence 规则记入:违反分层方向与聚合边界记 critical(结构病灶后期修复成本高);术语漂移记 non-critical。
+`mode: light`(支撑域)——只查三项:**分层方向**、**收束入口唯一**(写操作收敛单一入口)、**通用语言**。
+
+发现按既有 severity/confidence 规则记入:违反分层方向、聚合边界、事务边界记 critical(结构病灶后期修复成本高);术语漂移与贫血记 non-critical。
 **低置信度不阻断**——若无法从 diff 判断是否真的破坏边界,记入 Open Questions,不阻断交付。
 ```
 

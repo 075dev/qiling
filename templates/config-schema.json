@@ -93,12 +93,17 @@
     },
     "ddd": {
       "type": "object",
-      "description": "功能级 DDD 适配(D22)。按功能判定是否引入 DDD,不是项目级开关:同一项目里不同功能可各自决定。",
+      "description": "功能级 DDD 适配(D22/D24)。按功能判定是否引入 DDD 及投入档位,不是项目级开关:同一项目里不同功能可各自决定。",
       "properties": {
         "enabled": {
           "type": "boolean",
           "default": false,
-          "description": "当前在途功能是否按 DDD 实现。由 /ql-design 或 /ql-add 判定后写入;关闭时所有流程完全不变"
+          "description": "当前在途功能是否按 DDD 实现(verdict != avoid 时为 true)。由 /ql-design 或 /ql-add 判定后写入;关闭时所有流程完全不变"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["full", "light"],
+          "description": "投入档位(D24,贴子域理论):full=核心域,全套战术模式(聚合根/值对象/领域事件/一次事务一聚合);light=支撑域,简单模型+单收束点(只约束分层方向与通用语言)"
         },
         "scope": {
           "type": "string",
@@ -106,8 +111,8 @@
         },
         "verdict": {
           "type": "string",
-          "enum": ["recommended", "optional", "not-needed"],
-          "description": "ddd-review.mjs --assess 的脚本建议(仅供参考,最终由 AI 结合讨论判定)"
+          "enum": ["full", "light", "avoid"],
+          "description": "ddd-review.mjs --assess 的两轴三档建议(domain=领域化,entry=收束需要;avoid=通用域/CRUD/技术模块)。仅供参考,最终由 AI 结合讨论判定"
         },
         "assessed_at": { "type": "string", "description": "判定时间(ISO 8601)" },
         "synonyms": {
