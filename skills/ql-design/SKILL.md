@@ -45,6 +45,18 @@ allowed-tools:
 | 状态变化 | 哪些对象有生命周期?状态机是什么? |
 | 数据模型 | 主要实体有哪些?它们的关系? |
 
+**DDD 适配判定（D22，主题「数据模型」结束前必做一次）：**
+
+```bash
+node <插件路径>/scripts/ddd-review.mjs --assess --json --feature "<功能描述>" \
+  --endpoints "<本次端点>" --entities "<本次实体>"
+```
+
+- 脚本只出确定性信号与建议（`recommended`/`optional`/`not-needed`），**业务语义由 AI 结合讨论判定**
+- 判定需要时（信号分 ≥60，或讨论确认存在状态机/不变式/多实体一致性边界）：追问**聚合边界、不变式、跨聚合协作方式、通用语言**四项，并把 `ddd.enabled=true` + `ddd.scope` + `ddd.verdict` 写入 `config.json`
+- 判定不需要时同样写 `ddd.enabled=false` + `verdict` 留痕
+- **按功能判定，不是项目开关**：同一项目里不同功能可各自决定，未开启时后续 build/review/doc 完全不受影响
+
 **不要讨论:**
 - 代码风格
 - 测试细节

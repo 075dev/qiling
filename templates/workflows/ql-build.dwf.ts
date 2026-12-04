@@ -1,5 +1,4 @@
 /* zcode-workflow
-name: ql-build
 description: 器灵波次并行构建工作流——先由确定性脚本 scripts/build-prep.mjs 零探索生成波次与单任务切片 briefs/（含孤儿 worktree 清扫与 Safe Resume Gate），波次并行实现加绿基线门控，再由 scripts/review-pack.mjs 预打包静态预检并独立评审，阻断项走单修复员批修与增量复审。
 whenToUse: 契约已冻结，需要按波次并行实现多个端点并强制经过确定性预编译、测试门控与预打包独立评审时使用。
 args:
@@ -17,13 +16,29 @@ args:
     default: true
   prepScript:
     type: string
-    description: 器灵 build-prep.mjs 脚本路径（跨项目运行时传入插件缓存绝对路径）
-    default: scripts/build-prep.mjs
+    description: 器灵 build-prep.mjs 脚本路径（缺省指向插件自带脚本；跨项目使用时保持默认即可）
+    default: __QL_PLUGIN_ROOT__/scripts/build-prep.mjs
   reviewPackScript:
     type: string
-    description: 器灵 review-pack.mjs 脚本路径（跨项目运行时传入插件缓存绝对路径）
-    default: scripts/review-pack.mjs
+    description: 器灵 review-pack.mjs 脚本路径（缺省指向插件自带脚本）
+    default: __QL_PLUGIN_ROOT__/scripts/review-pack.mjs
 */
+
+const QL_PLUGIN_ROOT = "__QL_PLUGIN_ROOT__";
+
+/**
+ * 脚本路径解析:安装到 .zcode/workflows/ 后,占位符已被替换为插件绝对路径;
+ * 若直接从插件模板运行(占位符未替换),回退到项目相对路径(器灵自身 dogfooding)。
+ */
+function resolveScript(configured: string, fallback: string): string {
+  if (configured.length === 0) return fallback;
+  const marker = "__QL_PLUGIN_ROOT__";
+  if (configured.startsWith(marker)) {
+    const rel = configured.slice(marker.length);
+    return QL_PLUGIN_ROOT === marker ? "." + rel : QL_PLUGIN_ROOT + rel;
+  }
+  return configured;
+}
 
 interface CoverageEntry {
   /** 任务唯一标识 */
@@ -130,12 +145,8 @@ const reviewDepth =
     ? args.reviewDepth
     : "standard";
 const singlePass = args.singlePass !== false;
-const prepScript = typeof args.prepScript === "string" && args.prepScript.length > 0
-  ? args.prepScript
-  : "scripts/build-prep.mjs";
-const reviewPackScript = typeof args.reviewPackScript === "string" && args.reviewPackScript.length > 0
-  ? args.reviewPackScript
-  : "scripts/review-pack.mjs";
+const prepScript = resolveScript(String(args.prepScript ?? ""), "./scripts/build-prep.mjs");
+const reviewPackScript = resolveScript(String(args.reviewPackScript ?? ""), "./scripts/review-pack.mjs");
 
 artifact.board("build-board", {
   title: "波次构建任务看板",

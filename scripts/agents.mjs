@@ -51,6 +51,7 @@ const ROUTING_TABLE = [
   { scenario: '加新功能(纯追加)', command: 'ql-add', rule: '契约先行 → 增量构建 → 章节同步' },
   { scenario: '替换 / 改造既有功能', command: 'ql-replace', rule: '旧端点必须过契约处置(deprecated / 移除)' },
   { scenario: '接手项目 / 生成或刷新文档树', command: 'ql-scan', rule: '从代码反推章节文档,格式与 ql-doc 一致' },
+  { scenario: 'DDD 结构体检 / 限界上下文与分层', command: 'ql-ddd', rule: '四维度确定性审阅,只诊断建议不改代码' },
   { scenario: '交付后更新章节留档', command: 'ql-doc', rule: '按契约 + 构建报告产出功能章节' },
   { scenario: '升级器灵插件后', command: 'ql-update', rule: '工件迁移(自动备份,幂等)' },
   { scenario: 'AGENTS.md 管控块过期 / 漂移', command: 'ql-init', rule: '重渲染管理块,手写区永不触碰' },

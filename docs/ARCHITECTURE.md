@@ -85,8 +85,8 @@
 ## 目录结构
 
 ```
-qiling/(器灵 v0.25.0)
-├── commands/                          # 11 个命令入口
+qiling/(器灵 v0.29.0)
+├── commands/                          # 12 个命令入口
 │   ├── ql-scan.md                     # 扫描代码 → 文档树
 │   ├── ql-design.md                   # 定方案(契约 + 流程图)
 │   ├── ql-build.md                    # 写代码(波次并行)
@@ -95,18 +95,20 @@ qiling/(器灵 v0.25.0)
 │   ├── ql-fix.md                      # 修 Bug
 │   ├── ql-add.md                      # 加功能
 │   ├── ql-replace.md                  # 替换功能
+│   ├── ql-ddd.md                      # DDD 结构审阅(四维度体检 + 重构方案)
 │   ├── ql-next.md                     # 下一步提示(状态感知入口)
 │   ├── ql-update.md                   # 升级迁移(插件更新后迁移项目工件)
 │   └── ql-init.md                     # AGENTS.md 全局管控生成(管理块确定性渲染)
 ├── skills/                            # 嵌套式 SKILL.md(与命令同名)
-│   └── ql-{scan,design,build,deliver,doc,fix,add,replace,next,update,init}/SKILL.md
-├── workflows/                         # 13 个工作流实现
+│   └── ql-{scan,design,build,deliver,doc,fix,add,replace,ddd,next,update,init}/SKILL.md
+├── workflows/                         # 14 个工作流实现
 │   ├── scan.md / design.md            # 初始化与方案
 │   ├── build-skeleton.md              # 波次并行骨架
 │   ├── build-fill.md                  # 波次并行填充 + 自动验证
 │   ├── review.md                      # 独立评审
 │   ├── deliver.md / doc.md            # 交付与章节渲染
 │   ├── fix.md / add.md / replace.md   # 旁路:修 Bug / 加功能 / 替换功能
+│   ├── ddd.md                         # DDD 结构审阅(四维度体检 → 重构方案,不改代码)
 │   ├── next.md                        # 状态判定 → 下一步建议
 │   ├── update.md                      # 升级迁移(dry-run → 备份 → 迁移 → 提示)
 │   └── init.md                        # AGENTS.md 全局管控生成(手写区智能层 + 管理块确定性层)
@@ -129,7 +131,7 @@ qiling/(器灵 v0.25.0)
 │   ├── bugfix-report.md               # Bug 修复报告
 │   ├── chapter.md / chapter-index.md  # 章节留档
 │   ├── config.json / config-schema.json
-│   └── workflows/                     # ZCode Dynamic Workflow 模板(ql-scan / ql-build / ql-deliver)
+│   └── workflows/                     # ZCode Dynamic Workflow 模板(ql-scan / ql-build / ql-deliver / ql-add / ql-replace / ql-fix / ql-ddd)
 ├── .zcode-plugin/                # Zcode 插件市场元数据
 │   ├── plugin.json
 │   └── capability.json
@@ -142,8 +144,39 @@ qiling/(器灵 v0.25.0)
 ├── scripts/validate.mjs
 ├── scripts/migrate.mjs                # 升级迁移引擎(ql-update 的确定性层)
 ├── scripts/agents.mjs                 # AGENTS.md 管控块渲染器(ql-init 的确定性层)
+├── scripts/install-workflows.mjs      # 动态工作流投放器(全局 + ~/.zcode/qiling 稳定入口)
+├── scripts/build-prep.mjs             # 构建前确定性预编译(波次 + 单任务 briefs)
+├── scripts/review-pack.mjs            # 评审前确定性预打包 + 静态预检
+├── scripts/blast-radius.mjs           # 爆炸半径两跳影响面分析
+├── scripts/change-delta.mjs           # 增量规格草案 changes/ 与归并
+├── scripts/ddd-review.mjs             # DDD 四维度结构审阅
 └── package.json
 ```
+
+---
+
+## 动态工作流投放(D21)
+
+ZCode 的动态工作流发现机制只扫描两处目录(官方 `dynamic-workflows` §16.5):
+
+```text
+<project>/.zcode/workflows/*.dwf.ts     # 项目级
+~/.zcode/workflows/*.dwf.ts             # 全局级
+```
+
+插件包的 `templates/workflows/` **不在扫描范围内**,`plugin.json` 的 `workflows` 字段也不被宿主识别(官方 `diagnosing-plugins` 只认 commands/skills/hooks/mcpServers)。因此必须由投放器落地,`scripts/install-workflows.mjs` 默认全局投放。
+
+**稳定入口**:插件从 marketplace 安装落在带版本号的 `…/<plugin>/<version>/`,直接烘焙会在升级后静默失效。投放器改为写一层不含版本号的入口:
+
+```text
+~/.zcode/workflows/ql-*.dwf.ts   →  __QL_PLUGIN_ROOT__ 替换为 ~/.zcode/qiling
+~/.zcode/qiling/
+  ├── root.json                  # plugin_root + plugin_version(升级后 --refresh 重写)
+  ├── scripts/*.mjs              # 转发器:按同名转发给 root.json 指向的真实脚本
+  └── manifest.json              # 投放清单(--remove 只删登记项)
+```
+
+**元数据纪律**:`.dwf.ts` 的 `/* zcode-workflow` 块只允许 `description` / `whenToUse` / `args`;工作流名由**文件名**决定,写 `name:` 会被宿主判为 `invalid_metadata: Unrecognized key "name"`(实测),`validate.mjs` 已加硬断言拦截。
 
 ---
 

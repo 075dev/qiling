@@ -90,6 +90,32 @@
         "always_confirm_destructive": { "type": "boolean" },
         "always_confirm_external_services": { "type": "boolean" }
       }
+    },
+    "ddd": {
+      "type": "object",
+      "description": "功能级 DDD 适配(D22)。按功能判定是否引入 DDD,不是项目级开关:同一项目里不同功能可各自决定。",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "当前在途功能是否按 DDD 实现。由 /ql-design 或 /ql-add 判定后写入;关闭时所有流程完全不变"
+        },
+        "scope": {
+          "type": "string",
+          "description": "判定作用域标识(功能 slug 或章节名),说明 enabled 是为哪个功能开启"
+        },
+        "verdict": {
+          "type": "string",
+          "enum": ["recommended", "optional", "not-needed"],
+          "description": "ddd-review.mjs --assess 的脚本建议(仅供参考,最终由 AI 结合讨论判定)"
+        },
+        "assessed_at": { "type": "string", "description": "判定时间(ISO 8601)" },
+        "synonyms": {
+          "type": "object",
+          "description": "自定义同义词组,扩展 ddd-review 内置词表以覆盖行业术语",
+          "additionalProperties": { "type": "array", "items": { "type": "string" } }
+        }
+      }
     }
   }
 }

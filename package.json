@@ -1,6 +1,6 @@
 {
   "name": "@qiling/zcode-workflow",
-  "version": "0.26.0",
+  "version": "0.29.0",
   "description": "器灵 Zcode 工作流插件——三步循环:定方案(ql-design)→ 写代码(ql-build)→ 交付(ql-deliver),外加修 Bug(ql-fix)、加功能(ql-add)、升级迁移(ql-update)、功能替换(ql-replace)与契约/流程图面板与可视化文档面板(ql_docs_panel)。",
   "type": "module",
   "main": ".zcode-plugin/plugin.json",
@@ -57,6 +57,14 @@
     "blast": "node scripts/blast-radius.mjs",
     "blast:test": "node scripts/blast-radius.mjs --self-test",
     "change": "node scripts/change-delta.mjs",
-    "change:test": "node scripts/change-delta.mjs --self-test"
+    "change:test": "node scripts/change-delta.mjs --self-test",
+    "ddd": "node scripts/ddd-review.mjs",
+    "ddd:test": "node scripts/ddd-review.mjs --self-test",
+    "workflows:install": "node scripts/install-workflows.mjs",
+    "workflows:refresh": "node scripts/install-workflows.mjs --refresh",
+    "workflows:check": "node scripts/install-workflows.mjs --check",
+    "workflows:remove": "node scripts/install-workflows.mjs --remove",
+    "workflows:install:project": "node scripts/install-workflows.mjs --scope project",
+    "workflows:test": "node scripts/install-workflows.mjs --self-test"
   }
 }

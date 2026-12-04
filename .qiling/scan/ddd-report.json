@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-04T12:43:17.102Z",
+  "project": {
+    "name": "器灵 Zcode 工作流插件(@qiling/zcode-workflow)",
+    "slug": "qiling",
+    "type": "Node.js ZCode 工作流插件(纯 ESM、零运行时 npm 依赖,含 MCP stdio 服务与单文件内联 UI 面板)",
+    "description": "面向 ZCode 的讨论驱动开发工作流插件,提供“定方案(ql-design)→写代码(ql-build)→交付(ql-deliver)”三步主循环、三条旁路(修 Bug/加功能/替换功能)及维护命令,配套零依赖 CLI 工具链与契约/文档双可视化 MCP 面板。",
+    "build_system": "Node.js 原生 ESM + npm scripts(零第三方构建器;通过 scripts/build-panel.mjs 将 ui/src/* 静态内联生成单文件 ui/panel.html 与 ui/docs.html,并通过 scripts/validate.mjs、scripts/flow-verify.mjs 等脚本完成全链路校验)",
+    "package_manager": "npm(纯零运行时依赖,无 node_modules 与 lockfile,仅在 package.json 声明 Node >=20.0.0 引擎与 14 条 npm scripts)"
+  },
+  "manifest_path": "D:\\AIWorkSpace\\ZcodePlugin\\QiLing\\.qiling\\scan\\manifest.json",
+  "dimensions_checked": [
+    "boundaries",
+    "layering",
+    "tactical",
+    "ubiquitous"
+  ],
+  "total_score": 90,
+  "scores": {
+    "boundaries": 100,
+    "layering": 60,
+    "tactical": 100,
+    "ubiquitous": 100
+  },
+  "grade": "A",
+  "finding_count": 1,
+  "severity_counts": {
+    "critical": 0,
+    "warning": 0,
+    "info": 1
+  },
+  "findings": [
+    {
+      "dimension": "layering",
+      "rule": "no-layer-structure",
+      "severity": "info",
+      "where": "manifest.modules[].path",
+      "what": "未从模块路径识别出 domain / application / infrastructure 分层结构，无法评估依赖方向",
+      "suggestion": "若采用 DDD 分层架构，建议目录体现分层（如 src/domain、src/application、src/infrastructure）"
+    }
+  ],
+  "dimension_stats": [
+    {
+      "dimension": "boundaries",
+      "score": 100,
+      "finding_count": 0,
+      "stats": null,
+      "unverified": []
+    },
+    {
+      "dimension": "layering",
+      "score": 60,
+      "finding_count": 1,
+      "stats": null,
+      "unverified": [
+        "未识别分层目录，依赖方向检查未执行"
+      ]
+    },
+    {
+      "dimension": "tactical",
+      "score": 100,
+      "finding_count": 0,
+      "stats": {
+        "aggregateRoot": 1,
+        "valueObject": 1,
+        "domainService": 1,
+        "repository": 1,
+        "domainEvent": 1,
+        "scannedFiles": 21
+      },
+      "unverified": []
+    },
+    {
+      "dimension": "ubiquitous",
+      "score": 100,
+      "finding_count": 0,
+      "stats": null,
+      "unverified": []
+    }
+  ],
+  "unverified": [
+    "未识别分层目录，依赖方向检查未执行"
+  ]
+}

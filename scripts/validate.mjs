@@ -73,7 +73,7 @@ if (marketplace) {
 }
 
 // 4. commands/ 与 skills/ 一致性
-const expectedCommands = ['ql-design', 'ql-build', 'ql-deliver', 'ql-doc', 'ql-scan', 'ql-fix', 'ql-add', 'ql-replace', 'ql-next', 'ql-update', 'ql-init'];
+const expectedCommands = ['ql-design', 'ql-build', 'ql-deliver', 'ql-doc', 'ql-scan', 'ql-fix', 'ql-add', 'ql-replace', 'ql-next', 'ql-update', 'ql-init', 'ql-ddd'];
 const commandFiles = listFiles('commands', '.md');
 console.log(`  → 发现 ${commandFiles.length} 个 commands`);
 
@@ -104,7 +104,8 @@ const requiredWorkflows = [
   'add.md',
   'next.md',
   'update.md',
-  'init.md'
+  'init.md',
+  'ddd.md'
 ];
 
 const workflowFiles = listFiles('workflows', '.md');
@@ -283,14 +284,45 @@ check(existsSync(join(ROOT, 'scripts/build-prep.mjs')), 'scripts/build-prep.mjs 
 check(existsSync(join(ROOT, 'scripts/review-pack.mjs')), 'scripts/review-pack.mjs 必须存在(评审前确定性预打包与静态预检)');
 check(existsSync(join(ROOT, 'scripts/blast-radius.mjs')), 'scripts/blast-radius.mjs 必须存在(爆炸半径影响面分析,D16)');
 check(existsSync(join(ROOT, 'scripts/change-delta.mjs')), 'scripts/change-delta.mjs 必须存在(增量规格草案与归并引擎,D17)');
-for (const wf of ['ql-scan.dwf.ts', 'ql-build.dwf.ts', 'ql-deliver.dwf.ts', 'ql-add.dwf.ts', 'ql-replace.dwf.ts', 'ql-fix.dwf.ts']) {
+check(existsSync(join(ROOT, 'scripts/install-workflows.mjs')), 'scripts/install-workflows.mjs 必须存在(ZCode 工作流投放器,D21)');
+check(existsSync(join(ROOT, 'scripts/ddd-review.mjs')), 'scripts/ddd-review.mjs 必须存在(DDD 四维度结构审阅,D20)');
+
+// 10b. 工作流投放机制口径(D21):ZCode 只扫描两处目录,插件包不被扫描
+{
+  const installerSrc = existsSync(join(ROOT, 'scripts/install-workflows.mjs'))
+    ? readFileSync(join(ROOT, 'scripts/install-workflows.mjs'), 'utf8')
+    : '';
+  check(installerSrc.includes("const STABLE_DIR_NAME = 'qiling'"),
+    'install-workflows.mjs 必须实现 ~/.zcode/qiling 稳定入口(避免烘焙含版本号的插件路径)');
+  check(/scope = 'global'/.test(installerSrc),
+    'install-workflows.mjs 默认作用域必须是 global(ZCode 全局工作流目录,本机所有项目可见)');
+  check(installerSrc.includes('--refresh') || installerSrc.includes("'refresh'"),
+    'install-workflows.mjs 必须支持 --refresh(插件升级后只重写 root.json)');
+  check(installerSrc.includes('plugin_root'),
+    'install-workflows.mjs 必须在 root.json 记录 plugin_root(转发器据此定位真实脚本)');
+  // plugin.json 的 workflows 字段 ZCode 不识别,必须改名为器灵自定义字段,避免误判已接入
+  check(!('workflows' in (plugin || {})),
+    'plugin.json 不得声明 ZCode 不识别的 "workflows" 字段(官方只认 commands/skills/hooks/mcpServers)');
+  check(typeof plugin?.qilingLoopDocs === 'string',
+    'plugin.json 必须以 qilingLoopDocs 声明器灵循环文档目录(自定义字段,不参与宿主发现)');
+  check(capability?.runtime?.workflowInstall?.defaultScope === 'global',
+    'capability.json runtime.workflowInstall.defaultScope 必须为 global(D21)');
+  check(typeof capability?.runtime?.workflowInstall?.stableEntry?.rootFile === 'string',
+    'capability.json runtime.workflowInstall.stableEntry.rootFile 必须声明(稳定入口说明)');
+}
+for (const wf of ['ql-scan.dwf.ts', 'ql-build.dwf.ts', 'ql-deliver.dwf.ts', 'ql-add.dwf.ts', 'ql-replace.dwf.ts', 'ql-fix.dwf.ts', 'ql-ddd.dwf.ts']) {
   const wfPath = join(ROOT, 'templates/workflows', wf);
   check(existsSync(wfPath), `templates/workflows/${wf} 必须存在(ZCode Dynamic Workflow 模板)`);
   if (!existsSync(wfPath)) continue;
   const src = readFileSync(wfPath, 'utf8');
   // 11a. ZCode Dynamic Workflow Facade (§16.2 / §16.3) 静态编译规则校验
-  check(src.startsWith('/* zcode-workflow') && /\nname:\s*\S+/.test(src) && /\ndescription:\s*\S+/.test(src) && /\nwhenToUse:\s*\S+/.test(src),
-    `templates/workflows/${wf} 缺少合法 /* zcode-workflow 元数据头(name/description/whenToUse)`);
+  // 元数据只允许 description / whenToUse / args;工作流名由**文件名**决定,
+  // 写入 name: 会被宿主判为 invalid_metadata: Unrecognized key "name"(实测)。
+  check(src.startsWith('/* zcode-workflow') && /\ndescription:\s*\S+/.test(src) && /\nwhenToUse:\s*\S+/.test(src),
+    `templates/workflows/${wf} 缺少合法 /* zcode-workflow 元数据头(description/whenToUse)`);
+  const metaBlock = (src.match(/^\/\* zcode-workflow\n([\s\S]*?)\n\*\//) || [])[1] || '';
+  check(!/^name\s*:/m.test(metaBlock),
+    `templates/workflows/${wf} 的元数据块不得包含 name: 键(工作流名由文件名决定,宿主会判为 Unrecognized key)`);
   // 剥离块注释与单行注释后再检查代码调用,避免注释示例误触发或 \s* 回溯误判
   const codeOnly = src
     .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -324,6 +356,12 @@ for (const wf of ['ql-scan.dwf.ts', 'ql-build.dwf.ts', 'ql-deliver.dwf.ts', 'ql-
 
   check(/\breturn\s+/.test(codeOnly),
     `templates/workflows/${wf} 必须包含最终 return 结果`);
+  // 11b. 插件根占位符:投放器据此把 __QL_PLUGIN_ROOT__ 替换为稳定入口/插件根(D21)
+  check(src.includes('const QL_PLUGIN_ROOT = "__QL_PLUGIN_ROOT__";'),
+    `templates/workflows/${wf} 缺少 const QL_PLUGIN_ROOT = "__QL_PLUGIN_ROOT__"; 占位符(投放器无法替换插件根)`);
+  check(!/["'`](?:\.\/)?scripts\/(?:docsmap|build-prep|review-pack|blast-radius|change-delta|ddd-review)\.mjs["'`]/.test(
+    codeOnly.split(/\r?\n/).filter(l => !/resolveScript\s*\(/.test(l)).join('\n')),
+    `templates/workflows/${wf} 不得硬编码项目相对 scripts/ 路径(应使用 __QL_PLUGIN_ROOT__ 占位符)`);
   // 检查同一文件内字面量 agent("...") 是否重复(动态模板插值除外)
   const literalAgentNames = [...codeOnly.matchAll(/\bagent\s*\(\s*(["'])([^"'`]+)\1/g)].map(m => m[2]);
   const seenAgentNames = new Set();
@@ -505,7 +543,7 @@ if (errors.length === 0) {
   console.log('\n✅ 骨架验证通过!');
   console.log('\n📋 设计概览:');
   console.log(`  • 核心循环:3 步(方案 → 构建 → 交付)+ 旁路(修 Bug / 加功能 / 替换功能)`);
-  console.log(`  • 命令:${commandFiles.length} 个(ql-design、ql-build、ql-deliver、ql-doc、ql-scan、ql-fix、ql-add、ql-replace、ql-next、ql-update)`);
+  console.log(`  • 命令:${commandFiles.length} 个(ql-design、ql-build、ql-deliver、ql-doc、ql-scan、ql-fix、ql-add、ql-replace、ql-ddd、ql-next、ql-update、ql-init)`);
   console.log(`  • 工作流:${workflowFiles.length} 个`);
   console.log(`  • 子智能体:${agentFiles.length} 个(design-coach + coordinator + worker + reviewer)`);
   console.log(`  • 工件模板:${templateFiles.length} 个(OpenAPI + Mermaid 流程图 + 波次报告 + 评审/修 Bug 报告)`);

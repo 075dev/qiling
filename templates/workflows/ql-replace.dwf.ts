@@ -1,5 +1,4 @@
 /* zcode-workflow
-name: ql-replace
 description: 器灵功能替换工作流——确定性两跳爆炸半径分析（blast-radius）、增量草案检查（change-delta）、并行完成新实现与调用方改写、全量回归门控及旧痕迹残留专项独立评审。
 whenToUse: 需要用新行为置换既有功能、必须完整改写全部调用方且严防旧痕迹残留时使用。
 args:
@@ -21,17 +20,33 @@ args:
     default: validate
   blastScript:
     type: string
-    description: 器灵 blast-radius.mjs 脚本路径（跨项目运行时传入插件缓存绝对路径）
-    default: scripts/blast-radius.mjs
+    description: 器灵 blast-radius.mjs 脚本路径（缺省指向插件自带脚本）
+    default: __QL_PLUGIN_ROOT__/scripts/blast-radius.mjs
   reviewPackScript:
     type: string
-    description: 器灵 review-pack.mjs 脚本路径（跨项目运行时传入插件缓存绝对路径）
-    default: scripts/review-pack.mjs
+    description: 器灵 review-pack.mjs 脚本路径（缺省指向插件自带脚本）
+    default: __QL_PLUGIN_ROOT__/scripts/review-pack.mjs
   changeDeltaScript:
     type: string
-    description: 器灵 change-delta.mjs 脚本路径（跨项目运行时传入插件缓存绝对路径）
-    default: scripts/change-delta.mjs
+    description: 器灵 change-delta.mjs 脚本路径（缺省指向插件自带脚本）
+    default: __QL_PLUGIN_ROOT__/scripts/change-delta.mjs
 */
+
+const QL_PLUGIN_ROOT = "__QL_PLUGIN_ROOT__";
+
+/**
+ * 脚本路径解析:安装到 .zcode/workflows/ 后,占位符已被替换为插件绝对路径;
+ * 若直接从插件模板运行(占位符未替换),回退到项目相对路径(器灵自身 dogfooding)。
+ */
+function resolveScript(configured: string, fallback: string): string {
+  if (configured.length === 0) return fallback;
+  const marker = "__QL_PLUGIN_ROOT__";
+  if (configured.startsWith(marker)) {
+    const rel = configured.slice(marker.length);
+    return QL_PLUGIN_ROOT === marker ? "." + rel : QL_PLUGIN_ROOT + rel;
+  }
+  return configured;
+}
 
 interface BlastItem {
   file: string;
@@ -79,15 +94,9 @@ const targets = String(args.targets ?? "").trim();
 const requirement = String(args.requirement ?? "").trim();
 const changeId = typeof args.changeId === "string" ? args.changeId.trim() : "";
 const testScript = typeof args.testCmd === "string" && args.testCmd.length > 0 ? args.testCmd : "validate";
-const blastScript = typeof args.blastScript === "string" && args.blastScript.length > 0
-  ? args.blastScript
-  : "scripts/blast-radius.mjs";
-const reviewPackScript = typeof args.reviewPackScript === "string" && args.reviewPackScript.length > 0
-  ? args.reviewPackScript
-  : "scripts/review-pack.mjs";
-const changeDeltaScript = typeof args.changeDeltaScript === "string" && args.changeDeltaScript.length > 0
-  ? args.changeDeltaScript
-  : "scripts/change-delta.mjs";
+const blastScript = resolveScript(String(args.blastScript ?? ""), "./scripts/blast-radius.mjs");
+const reviewPackScript = resolveScript(String(args.reviewPackScript ?? ""), "./scripts/review-pack.mjs");
+const changeDeltaScript = resolveScript(String(args.changeDeltaScript ?? ""), "./scripts/change-delta.mjs");
 
 artifact.table("blast-table", {
   title: "受影响调用方清单（爆炸半径）",

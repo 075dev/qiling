@@ -85,6 +85,8 @@ node <插件路径>/scripts/review-pack.mjs --root <项目根> [--depth quick|st
 
 **串行铁律：** 验证与评审严格串行——所有验证命令退出后才派发评审，评审期间不并行跑重型测试。
 
+**DDD 实现约束（D22，仅当 `config.json` 的 `ddd.enabled=true` 时生效）：** 把四条写进每张 worker 任务卡——①分层单向依赖（domain 不得依赖 application/infrastructure）；②按聚合组织（领域规则不外泄到 service/controller）；③跨聚合用领域事件或 ID 引用，不直接持有对方根对象；④沿用既有通用语言，不为同一概念新造同义词。违反者在 fill-report 显式标注，交 `/ql-review` 的 DDD 一致性检查复核。
+
 **产出：**
 - 实际代码
 - `.qiling/planning/build/plan.json` 与 `.qiling/planning/build/briefs/<task-id>.md`

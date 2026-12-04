@@ -172,6 +172,7 @@ stateDiagram-v2
 | `docs.refreshed` | ql-scan / ql-doc 产出 | `.qiling/docs/` 文档树 + INDEX | /ql-add 定位、后续阶段导航 |
 | `agents.synced` | ql-init / scripts/agents 落盘后 | 项目根 `AGENTS.md` 管理块(ql:managed,含生成版本;不含日期——日期与 --check 漂移门互斥) | 宿主会话注入(每轮自动加载)、/ql-init --check 漂移检测 |
 | `change.staged` | /ql-add / /ql-replace 建草案或归档后 | `.qiling/planning/changes/<id>/{meta.json,proposal.md,delta.yaml}` → 归档至 `changes/archive/<id>/` | /ql-next 多任务盘点、ql_design_panel 在途变更视图、/ql-deliver 交付归并 |
+| `workflows.published` | ql-init / ql-update / 手动投放后(D21) | `~/.zcode/workflows/*.dwf.ts`(7 套,占位符已替换为稳定入口)+ `~/.zcode/qiling/{root.json,scripts/*.mjs,manifest.json}` | ZCode 工作流列表发现、`CreateWorkflow({ saved })` 按名调用、`install-workflows --check` 三重漂移检测 |
 
 ## 边缘场景(spec-as-is:存量既有行为,非待实现)
 

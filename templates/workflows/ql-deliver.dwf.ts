@@ -1,5 +1,4 @@
 /* zcode-workflow
-name: ql-deliver
 description: 器灵交付双门工作流——检查工作区洁净度与在途增量变更（change-delta），串行执行确定性验证门与预打包独立评审门，双门全绿后产出交付决策报告。
 whenToUse: 构建完成后准备交付收尾，需要严格执行「工作区干净 + 验证通过 + 独立评审通过」交付门控并核查在途增量草案时使用。
 args:
@@ -13,13 +12,29 @@ args:
     default: standard
   reviewPackScript:
     type: string
-    description: 器灵 review-pack.mjs 脚本路径（跨项目运行时传入插件缓存绝对路径）
-    default: scripts/review-pack.mjs
+    description: 器灵 review-pack.mjs 脚本路径（缺省指向插件自带脚本）
+    default: __QL_PLUGIN_ROOT__/scripts/review-pack.mjs
   changeDeltaScript:
     type: string
-    description: 器灵 change-delta.mjs 脚本路径（跨项目运行时传入插件缓存绝对路径）
-    default: scripts/change-delta.mjs
+    description: 器灵 change-delta.mjs 脚本路径（缺省指向插件自带脚本）
+    default: __QL_PLUGIN_ROOT__/scripts/change-delta.mjs
 */
+
+const QL_PLUGIN_ROOT = "__QL_PLUGIN_ROOT__";
+
+/**
+ * 脚本路径解析:安装到 .zcode/workflows/ 后,占位符已被替换为插件绝对路径;
+ * 若直接从插件模板运行(占位符未替换),回退到项目相对路径(器灵自身 dogfooding)。
+ */
+function resolveScript(configured: string, fallback: string): string {
+  if (configured.length === 0) return fallback;
+  const marker = "__QL_PLUGIN_ROOT__";
+  if (configured.startsWith(marker)) {
+    const rel = configured.slice(marker.length);
+    return QL_PLUGIN_ROOT === marker ? "." + rel : QL_PLUGIN_ROOT + rel;
+  }
+  return configured;
+}
 
 interface ChangeListResult {
   active_changes?: { id: string; type: string; status: string; conflicts?: string[] }[];
@@ -77,12 +92,8 @@ const reviewDepth =
   (args.reviewDepth === "quick" || args.reviewDepth === "standard" || args.reviewDepth === "deep")
     ? args.reviewDepth
     : "standard";
-const reviewPackScript = typeof args.reviewPackScript === "string" && args.reviewPackScript.length > 0
-  ? args.reviewPackScript
-  : "scripts/review-pack.mjs";
-const changeDeltaScript = typeof args.changeDeltaScript === "string" && args.changeDeltaScript.length > 0
-  ? args.changeDeltaScript
-  : "scripts/change-delta.mjs";
+const reviewPackScript = resolveScript(String(args.reviewPackScript ?? ""), "./scripts/review-pack.mjs");
+const changeDeltaScript = resolveScript(String(args.changeDeltaScript ?? ""), "./scripts/change-delta.mjs");
 
 const verifiedChecks: string[] = [];
 const notCoveredChecks: string[] = [];

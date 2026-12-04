@@ -1,5 +1,4 @@
 /* zcode-workflow
-name: ql-fix
 description: 器灵缺陷修复工作流——严格执行复现优先、根因分析、爆炸半径预估（blast-radius）、最小修复与回归验证门控，再由预打包独立评审确认真正解决根因。
 whenToUse: 缺陷定位复杂、涉及公共接口或跨文件回归风险，希望用工作流强制把关「复现→根因→影响面→最小修复→回归评审」全链路时使用。
 args:
@@ -13,13 +12,29 @@ args:
     default: test
   blastScript:
     type: string
-    description: 器灵 blast-radius.mjs 脚本路径（跨项目运行时传入插件缓存绝对路径）
-    default: scripts/blast-radius.mjs
+    description: 器灵 blast-radius.mjs 脚本路径（缺省指向插件自带脚本）
+    default: __QL_PLUGIN_ROOT__/scripts/blast-radius.mjs
   reviewPackScript:
     type: string
-    description: 器灵 review-pack.mjs 脚本路径（跨项目运行时传入插件缓存绝对路径）
-    default: scripts/review-pack.mjs
+    description: 器灵 review-pack.mjs 脚本路径（缺省指向插件自带脚本）
+    default: __QL_PLUGIN_ROOT__/scripts/review-pack.mjs
 */
+
+const QL_PLUGIN_ROOT = "__QL_PLUGIN_ROOT__";
+
+/**
+ * 脚本路径解析:安装到 .zcode/workflows/ 后,占位符已被替换为插件绝对路径;
+ * 若直接从插件模板运行(占位符未替换),回退到项目相对路径(器灵自身 dogfooding)。
+ */
+function resolveScript(configured: string, fallback: string): string {
+  if (configured.length === 0) return fallback;
+  const marker = "__QL_PLUGIN_ROOT__";
+  if (configured.startsWith(marker)) {
+    const rel = configured.slice(marker.length);
+    return QL_PLUGIN_ROOT === marker ? "." + rel : QL_PLUGIN_ROOT + rel;
+  }
+  return configured;
+}
 
 interface RootCauseDiagnosis {
   /** 是否已稳定复现（未复现禁止进入修复） */
@@ -60,12 +75,8 @@ interface FixWorkflowReport {
 
 const bugDesc = String(args.bug ?? "").trim();
 const testScript = typeof args.testCmd === "string" && args.testCmd.length > 0 ? args.testCmd : "test";
-const blastScript = typeof args.blastScript === "string" && args.blastScript.length > 0
-  ? args.blastScript
-  : "scripts/blast-radius.mjs";
-const reviewPackScript = typeof args.reviewPackScript === "string" && args.reviewPackScript.length > 0
-  ? args.reviewPackScript
-  : "scripts/review-pack.mjs";
+const blastScript = resolveScript(String(args.blastScript ?? ""), "./scripts/blast-radius.mjs");
+const reviewPackScript = resolveScript(String(args.reviewPackScript ?? ""), "./scripts/review-pack.mjs");
 
 const verifiedChecks: string[] = [];
 const notCoveredChecks: string[] = [];

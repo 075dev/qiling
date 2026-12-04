@@ -78,12 +78,17 @@
 #   - Q: 2026-12-03 remove-legacy-aliases 退役?→ A: 按用户显式指令彻底删除 0.6 及更早的
 #     4 个已更名旧别名命令(ql-chapter / ql-discuss / ql-docsmap / ql-ship)并移除契约中的
 #     legacy-aliases 端点与 tag;按 D8 移除策略契约主版本号递增至 1.0.0,决策走取代 D3 流程(D19)
+#   - Q: 2026-12-04 add-008 增量?→ A: 新增 DDD 结构审阅能力:/commands/ql-ddd(独立入口)
+#     与 /scripts/ddd-review(零依赖四维度确定性审阅:限界上下文边界 / 分层与依赖方向 /
+#     战术建模要素 / 通用语言一致性);消费 .qiling/scan/manifest.json 产出
+#     .qiling/scan/ddd-report.json 与 .qiling/docs/chapters/chapter-NN-ddd-audit.md,
+#     并由工作流派 AI 生成重构方案文档(只诊断建议,不自动改代码)(D20)
 # ============================================================
 
 openapi: 3.1.0
 info:
   title: 器灵 Zcode 工作流插件(qiling)
-  version: 1.0.0
+  version: 1.3.0
   description: |
     非 HTTP 项目,契约字段按转译表理解(workflows/design.md 步骤 3)。
 
@@ -104,7 +109,7 @@ servers:
 
 tags:
   - name: commands
-    description: 现行用户命令(11 个,/ql-* 斜杠命令,主线三步 + 旁路 + 维护)
+    description: 现行用户命令(12 个,/ql-* 斜杠命令,主线三步 + 旁路 + 维护 + DDD 结构审阅)
   - name: scripts
     description: 开发者工具面(npm scripts,插件维护者使用,均要求退出码 0)
   - name: mcp-tools
@@ -382,6 +387,34 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CommandResult' }
 
+  # ---------- DDD 结构审阅 ----------
+  /commands/ql-ddd:
+    post:
+      tags: [commands]
+      summary: DDD 结构审阅——四维度诊断限界上下文、分层依赖、战术建模与通用语言，产出审阅报告与重构方案
+      description: |
+        执行 workflows/ddd.md：消费 .qiling/scan/manifest.json（缺失时提示先跑 /ql-scan），
+        运行 scripts/ddd-review.mjs 确定性检测四个维度并评分，产出
+        .qiling/scan/ddd-report.json 与 .qiling/docs/chapters/chapter-NN-ddd-audit.md；
+        随后由 AI 基于报告生成 .qiling/scan/ddd-refactor-plan.md 重构方案文档。
+        只诊断与建议，不修改任何业务代码（需要改时走 /ql-add 或 /ql-replace）。
+      parameters:
+        - name: dimensions
+          in: query
+          description: 限定检测维度（逗号分隔：boundaries,layering,tactical,ubiquitous；缺省全查）
+          schema: { type: string }
+        - name: no-plan
+          in: query
+          description: 只产出审阅报告，不生成重构方案文档
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: 审阅完成，报告与方案已产出
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommandResult' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   # ---------- 开发者工具面(npm scripts) ----------
   /scripts/validate:
     post:
@@ -646,6 +679,93 @@ paths:
         '409': { $ref: '#/components/responses/BlockedByGate' }
         '422': { $ref: '#/components/responses/VerifyFailed' }
 
+  /scripts/ddd-review:
+    post:
+      tags: [scripts]
+      summary: DDD 结构确定性审阅器(四维度检测 + 评分 + JSON/Markdown 双产出)
+      description: |
+        node scripts/ddd-review.mjs [--root <dir>] [--manifest <path>]
+        [--out-dir <dir>] [--dimensions boundaries,layering,tactical,ubiquitous]
+        [--json] [--self-test] —— 零依赖消费 .qiling/scan/manifest.json 与模块源码,
+        确定性检测:①限界上下文边界(技术层划分/上帝模块/伪共享内核/职责重叠)
+        ②分层与依赖方向(domain→application→infrastructure 单向、反向依赖与循环)
+        ③战术建模要素(聚合根/值对象/领域服务/仓储/领域事件落地情况)
+        ④通用语言一致性(同义词组术语漂移与命名风格混用);产出
+        .qiling/scan/ddd-report.json 与 .qiling/docs/chapters/chapter-NN-ddd-audit.md(D20)。
+
+        `--assess`(D22):功能级 DDD 适配判定,不落盘、不改任何文件,只输出确定性信号
+        (文本关键词 / 规模 / 既有结构)与建议 verdict(recommended | optional |
+        not-needed)。按**功能**判定而非项目级开关,最终结论由 AI 结合讨论写入
+        .qiling/planning/config.json 的 ddd 段。
+      parameters:
+        - name: dimensions
+          in: query
+          description: 限定检测维度（逗号分隔）
+          schema: { type: string }
+        - name: assess
+          in: query
+          description: 功能级 DDD 适配判定(只出信号与建议,不改文件)
+          schema: { type: boolean, default: false }
+        - name: feature
+          in: query
+          description: 功能一句话描述(--assess 时用于文本信号检测)
+          schema: { type: string }
+        - name: endpoints
+          in: query
+          description: 本次涉及的端点(逗号分隔,--assess 的规模信号)
+          schema: { type: string }
+        - name: entities
+          in: query
+          description: 本次涉及的实体(逗号分隔,--assess 的规模信号)
+          schema: { type: string }
+      responses:
+        '200':
+          description: 审阅完成、适配判定完成或自测全绿(退出码 0)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DddReviewSummary' }
+        '422': { $ref: '#/components/responses/VerifyFailed' }
+
+  # ---------- ZCode 动态工作流投放(D21,2026-12-04) ----------
+  /scripts/install-workflows:
+    post:
+      tags: [scripts]
+      summary: ZCode 动态工作流投放器(全局 + 稳定入口,让工作流出现在宿主工作流列表)
+      description: |
+        node scripts/install-workflows.mjs [--scope global|project] [--refresh]
+        [--check] [--remove] [--self-test] —— 零依赖把 templates/workflows/*.dwf.ts
+        投放到 ZCode 真正扫描的目录(官方 dynamic-workflows §16.5 只认
+        <project>/.zcode/workflows 与 ~/.zcode/workflows,不扫描插件包 templates/,
+        也不识别 plugin.json 的 workflows 字段)。默认全局投放,并把模板中的
+        __QL_PLUGIN_ROOT__ 替换为不含版本号的稳定入口 ~/.zcode/qiling(内含
+        root.json 与 scripts/*.mjs 转发器),使插件升级后只需 --refresh 重写
+        root.json 而不必重装工作流(D21)。--remove 只删清单登记过的文件,
+        用户自建工作流不受影响。
+      parameters:
+        - name: scope
+          in: query
+          description: 投放作用域(默认 global;project 会烘焙带版本号的插件路径,仅特殊场景)
+          schema: { type: string, enum: [global, project], default: global }
+        - name: refresh
+          in: query
+          description: 插件升级后只重写稳定入口 root.json,不改动工作流文件
+          schema: { type: boolean, default: false }
+        - name: check
+          in: query
+          description: 漂移检测(模板内容 + 插件版本 + 稳定入口健康度,漂移时非零退出)
+          schema: { type: boolean, default: false }
+        - name: remove
+          in: query
+          description: 移除已投放的工作流与稳定入口(仅清单登记项)
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: 投放/刷新/移除/自测完成(退出码 0)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkflowInstallSummary' }
+        '409': { $ref: '#/components/responses/BlockedByGate' }
+
   # ---------- 漂移补录(0.22.0 流程外实施,add-001 补齐;2026-10-10) ----------
   /scripts/migrate-test:
     post:
@@ -885,6 +1005,102 @@ components:
         conflicts: { type: array, items: { type: string }, description: 与其他在途变更的路径冲突清单 }
         active_changes: { type: array, items: { type: object }, description: 当前在途变更列表 }
         version_transition: { type: string, description: 归并前后主契约版本变化 }
+
+    DddReviewSummary:
+      type: object
+      description: /scripts/ddd-review 的结构化输出概要
+      required: [report_path, audit_path, total_score, finding_count]
+      properties:
+        report_path: { type: string, description: 生成的 ddd-report.json 路径 }
+        audit_path: { type: string, description: 生成的 Markdown 审阅章路径 }
+        total_score: { type: integer, description: 四维度加权总分(0-100) }
+        scores:
+          type: object
+          description: 各维度得分
+          properties:
+            boundaries: { type: integer, description: 限界上下文边界得分 }
+            layering: { type: integer, description: 分层与依赖方向得分 }
+            tactical: { type: integer, description: 战术建模要素得分 }
+            ubiquitous: { type: integer, description: 通用语言一致性得分 }
+        finding_count: { type: integer, description: 问题总数 }
+        severity_counts:
+          type: object
+          description: 按严重度统计
+          properties:
+            critical: { type: integer }
+            warning: { type: integer }
+            info: { type: integer }
+        dimensions_checked: { type: array, items: { type: string }, description: 实际检测的维度 }
+        findings:
+          type: array
+          description: 结构问题清单(--json 时随摘要返回,便于工作流直接消费,免二次读盘)
+          items:
+            type: object
+            required: [dimension, rule, severity, where, what, suggestion]
+            properties:
+              dimension: { type: string, description: 所属维度 }
+              rule: { type: string, description: 命中的规则标识 }
+              severity: { type: string, enum: [critical, warning, info] }
+              where: { type: string, description: 证据位置(file:line 或模块路径) }
+              what: { type: string, description: 问题说明 }
+              suggestion: { type: string, description: 改进方向 }
+        unverified:
+          type: array
+          items: { type: string }
+          description: 无法确定性判定的项(诚实边界,不得冒充已检查)
+
+    DddFitAssessment:
+      type: object
+      description: /scripts/ddd-review --assess 的功能级 DDD 适配判定结果(D22)
+      required: [score, verdict, signals, confidence]
+      properties:
+        feature: { type: string, description: 被判定的功能描述 }
+        score: { type: integer, description: 信号分(0-100,仅作参考) }
+        verdict:
+          type: string
+          enum: [recommended, optional, not-needed]
+          description: 脚本建议(最终由 AI 结合讨论判定)
+        signals:
+          type: array
+          description: 命中信号清单(文本/规模/结构三类)
+          items:
+            type: object
+            required: [kind, weight, reason]
+            properties:
+              kind: { type: string, enum: [text, scale, structure], description: 信号类别 }
+              weight: { type: integer, description: 对分值的贡献(可为负) }
+              reason: { type: string, description: 可读的判定依据 }
+        confidence: { type: string, enum: [medium, low], description: 置信度(无 manifest 或无 feature 时为 low) }
+        note: { type: string, description: 使用说明(verdict 仅供参考) }
+
+    WorkflowInstallSummary:
+      type: object
+      description: /scripts/install-workflows 的结构化输出概要(D21)
+      required: [scope, target_dir, installed, unchanged, drifted]
+      properties:
+        scope: { type: string, enum: [global, project], description: 投放作用域 }
+        mode: { type: string, enum: [install, check, remove, refresh], description: 执行模式 }
+        target_dir: { type: string, description: 工作流投放目录(全局 ~/.zcode/workflows) }
+        stable_dir: { type: string, description: 稳定入口目录(全局模式为 ~/.zcode/qiling) }
+        plugin_root: { type: string, description: 真实插件根(写入 root.json) }
+        rendered_root: { type: string, description: 模板占位符被替换成的路径(全局模式为稳定入口) }
+        installed: { type: array, items: { type: string }, description: 本次新写入的模板 }
+        unchanged: { type: array, items: { type: string }, description: 内容已一致、未改写的模板 }
+        drifted:
+          type: array
+          items: { type: string }
+          description: 漂移项(未投放/内容漂移/版本变更/稳定入口异常)
+        removed: { type: array, items: { type: string }, description: 移除的项(仅清单登记项) }
+        missing_placeholder: { type: array, items: { type: string }, description: 缺少占位符而被跳过的模板 }
+        scripts: { type: array, items: { type: string }, description: 稳定入口生成的转发器脚本 }
+        stable_entry:
+          type: object
+          description: 稳定入口内容(root.json 结构)
+          properties:
+            plugin_root: { type: string }
+            plugin_version: { type: string }
+            scope: { type: string }
+            scripts: { type: array, items: { type: string } }
 
     Error:
       type: object

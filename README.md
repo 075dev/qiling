@@ -33,6 +33,20 @@ zcode plugin install .
 /ql-update     # 升级迁移:插件更新后,一键把项目工件(.qiling/planning/)迁移到新版格式
 ```
 
+### 让工作流出现在 ZCode 工作流列表(0.28.0+)
+
+ZCode 的动态工作流**只扫描** `.zcode/workflows/`(项目级)与 `~/.zcode/workflows/`(全局级),不扫描插件包,也不识别 `plugin.json` 的 `workflows` 字段。安装插件后跑一次投放即可:
+
+```bash
+/ql-init                    # 推荐:生成 AGENTS.md 的同时投放工作流
+# 或单独投放
+node <插件目录>/scripts/install-workflows.mjs           # 默认全局(~/.zcode/workflows/)
+node <插件目录>/scripts/install-workflows.mjs --check   # 漂移检测
+node <插件目录>/scripts/install-workflows.mjs --refresh # 插件升级后刷新稳定入口
+```
+
+投放后工作流列表即可见 `ql-build` / `ql-deliver` / `ql-add` / `ql-replace` / `ql-fix` / `ql-scan` / `ql-ddd` 七套。工作流里的脚本路径指向 **`~/.zcode/qiling` 稳定入口**(不含插件版本号),因此插件升级只需 `--refresh` 重写 `root.json`,工作流文件永不失效;目标项目也不需要自带 `scripts/`。
+
 ---
 
 ## 核心理念
@@ -111,6 +125,7 @@ Wave 2:依赖 Wave 1 的端点(并行)
 | **决策轨迹** | 讨论中每个非显然设计选择落痕(决策/理由/否掉的备选/代价)到 decisions.md,append-only——worker 按设计意图填充,评审区分"实现错"与"契约滞后",加功能不静默推翻既有决策 |
 | **反套路评审** | reviewer 对照 8 条 AI 代码套路清单(mock 冒充实现、吞错误、契约字段未消费等)显式扫描,扫描结果可核 |
 | **AGENTS.md 全局管控** | /ql-init 把"按场景选命令"触发表、宪法铁律速览、契约纪律、STATE 快照渲染进项目根 AGENTS.md 的 `ql:managed` 管理块——宿主每轮会话自动注入,未敲 /ql- 命令的会话也按场景路由;确定性层(scripts/agents.mjs 提取工件渲染,幂等 + --check 测漂移)+ 手写区(管理块外永不触碰)双层(决策 D11) |
+| **DDD 结构审阅** | /ql-ddd 消费 /ql-scan 产出的 `manifest.json`,做四维度确定性体检(限界上下文边界 / 分层与依赖方向 / 战术建模要素 / 通用语言一致性),评分 A/B/C/D 并输出带证据位置的问题清单;再由 AI 生成分步重构方案——**只诊断建议,不改代码**,落地走 /ql-add 或 /ql-replace(决策 D20) |
 | **Fresh evidence** | 每条验证命令记一行 PASS/FAIL/PRE-EXISTING;子代理报告只算声明,主会话亲自复核后才算通过 |
 | **不自动收尾** | 交付前呈现 branch/base/head,由用户选:创建 PR / 仅推送 / 保留本地 |
 
@@ -150,6 +165,7 @@ Wave 2:依赖 Wave 1 的端点(并行)
 /ql-fix <描述>    # 修 Bug(随时可用,循环外)
 /ql-add <描述>    # 加功能(项目已初始化后,循环外)
 /ql-replace <描述> # 替换功能(需求变了,新实现置换旧能力,循环外)
+/ql-ddd          # DDD 结构审阅:四维度确定性体检 + 重构方案(只诊断,不改代码)
 /ql-update        # 插件升级后跑一次:迁移项目工件到新版格式(dry-run 预览,自动备份)
 /ql-init          # AGENTS.md 全局管控生成:宿主每轮会话自动注入,未敲命令的会话也按场景路由
 ```
@@ -182,7 +198,7 @@ Web 端/远程工作区暂不渲染面板(工具调用不受影响)。
 
 ```
 qiling/(器灵)
-├── commands/                  # 11 个命令入口
+├── commands/                  # 12 个命令入口
 │   ├── ql-scan.md             # 扫描代码 → 文档树
 │   ├── ql-design.md           # 定方案(契约 + 流程图)
 │   ├── ql-build.md            # 写代码(波次并行)
@@ -191,6 +207,7 @@ qiling/(器灵)
 │   ├── ql-fix.md              # 修 Bug
 │   ├── ql-add.md              # 加功能
 │   ├── ql-replace.md          # 替换功能(旧能力退场 + 新实现上线)
+│   ├── ql-ddd.md              # DDD 结构审阅(四维度体检 + 重构方案)
 │   ├── ql-next.md             # 下一步提示(状态感知入口)
 │   ├── ql-update.md           # 升级迁移(工件 → 新版格式)
 │   └── ql-init.md             # AGENTS.md 全局管控生成(管理块确定性渲染)
@@ -203,10 +220,11 @@ qiling/(器灵)
 │   ├── ql-fix/SKILL.md
 │   ├── ql-add/SKILL.md
 │   ├── ql-replace/SKILL.md
+│   ├── ql-ddd/SKILL.md
 │   ├── ql-next/SKILL.md
 │   ├── ql-update/SKILL.md
 │   └── ql-init/SKILL.md
-├── workflows/                 # 13 个工作流实现
+├── workflows/                 # 14 个工作流实现
 │   ├── scan.md                # 目录扫描 → 文档树
 │   ├── design.md              # 讨论引导 → 契约
 │   ├── build-skeleton.md      # 波次并行骨架
@@ -217,6 +235,7 @@ qiling/(器灵)
 │   ├── fix.md                 # 修 Bug 指导
 │   ├── add.md                 # 加功能指导(定位 → 契约 → 增量构建)
 │   ├── replace.md             # 替换功能指导(定位旧功能与调用方 → 策略冻结 → 处置旧端点)
+│   ├── ddd.md                 # DDD 结构审阅(四维度体检 → 重构方案,不改代码)
 │   ├── next.md                # 状态判定 → 下一步建议(决策表)
 │   ├── update.md              # 升级迁移(dry-run → 备份 → 迁移 → 提示)
 │   └── init.md                # AGENTS.md 全局管控生成(手写区智能层 + 管理块确定性层)
@@ -239,7 +258,7 @@ qiling/(器灵)
 │   ├── bugfix-report.md       # Bug 修复报告
 │   ├── chapter.md / chapter-index.md
 │   ├── config.json / config-schema.json
-│   └── workflows/             # ZCode Dynamic Workflow 模板(ql-scan / ql-build / ql-deliver)
+│   └── workflows/             # ZCode Dynamic Workflow 模板(ql-scan / ql-build / ql-deliver / ql-add / ql-replace / ql-fix / ql-ddd)
 ├── .zcode-plugin/                # Zcode 插件市场元数据
 │   ├── plugin.json              # 插件清单
 │   └── capability.json          # 运行时适配
@@ -255,6 +274,12 @@ qiling/(器灵)
 ├── scripts/validate.mjs       # 骨架 + 自描述一致性验证
 ├── scripts/migrate.mjs        # 升级迁移引擎(ql-update 的确定性层)
 ├── scripts/agents.mjs         # AGENTS.md 管控块渲染器(ql-init 的确定性层)
+├── scripts/install-workflows.mjs # 动态工作流投放器(全局 + ~/.zcode/qiling 稳定入口)
+├── scripts/build-prep.mjs     # 构建前确定性预编译(波次 + 单任务 briefs)
+├── scripts/review-pack.mjs    # 评审前确定性预打包 + 静态预检
+├── scripts/blast-radius.mjs   # 爆炸半径两跳影响面分析
+├── scripts/change-delta.mjs   # 增量规格草案 changes/ 与归并
+├── scripts/ddd-review.mjs     # DDD 四维度结构审阅
 ├── scripts/rename.mjs
 ├── scripts/convertClaudeCommandToClaudeSkill.mjs
 ├── scripts/convertClaudeAgentToZcodeAgent.mjs

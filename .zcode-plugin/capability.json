@@ -1,7 +1,7 @@
 {
   "id": "zcode",
   "role": "runtime",
-  "version": "0.26.0",
+  "version": "0.29.0",
   "title": "Zcode",
   "description": "Zcode (Z.ai) 桌面 Agentic 开发环境——Claude 风格的嵌套 skills,斜杠命令,命名子智能体,原生 MCP 传输;声明式插件清单,profile-marker 安装;tier-2 社区支持。",
   "tier": "core",
@@ -69,6 +69,30 @@
       "skills",
       "commands"
     ],
+    "workflowInstall": {
+      "mechanism": "post-install-script",
+      "hostScanPaths": [
+        "<project>/.zcode/workflows",
+        "~/.zcode/workflows"
+      ],
+      "sourceDir": "templates/workflows",
+      "script": "scripts/install-workflows.mjs",
+      "defaultScope": "global",
+      "stableEntry": {
+        "dir": "~/.zcode/qiling",
+        "rootFile": "root.json",
+        "shims": "scripts/*.mjs",
+        "why": "插件从 marketplace 安装时路径含版本号(…/<plugin>/<version>/),直接烘焙进全局工作流会在插件升级后静默失效;稳定入口不含版本号,升级只需重写 root.json"
+      },
+      "commands": {
+        "global": "npm run workflows:install",
+        "refresh": "npm run workflows:refresh",
+        "check": "npm run workflows:check",
+        "remove": "npm run workflows:remove",
+        "project": "npm run workflows:install:project"
+      },
+      "notes": "ZCode 的动态工作流发现机制只扫描项目级与全局级 .zcode/workflows/(官方 dynamic-workflows §16.5),不扫描插件包 templates/,也不识别 plugin.json 的 workflows 字段(官方 diagnosing-plugins 只认 commands/skills/hooks/mcpServers)。因此工作流可见性只能靠投放器落地;模板里的 __QL_PLUGIN_ROOT__ 在全局模式被替换为 ~/.zcode/qiling 稳定入口。"
+    },
     "commandStyle": "slash-hyphen",
     "hooksSurface": "none",
     "sandboxTier": "none",

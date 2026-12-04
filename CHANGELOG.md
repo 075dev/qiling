@@ -5,6 +5,108 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.29.0] - 2026-12-04
+
+### DDD 偏好前置到全流程(add-010)
+
+**背景:** 用户指出"我们添加了 DDD 验证,但是在其他流程中,是不是没有 DDD 偏好了"。实查确认 DDD 是**孤岛**:`ddd-review.mjs` 检测 13 条规则,但 `build-fill` / `review` / `fix` / `replace` / `doc` / `deliver` 六份工作流与 4 个子代理的 DDD 提及数**全为 0**,唯一的 `/ql-ddd` 只是事后体检——结构病灶只能靠重构方案追着修(决策 D22)。
+
+### 新增
+
+- **`ddd-review.mjs --assess` 功能级适配判定**:
+  ```bash
+  node scripts/ddd-review.mjs --assess --json --feature "<功能描述>" \
+    --endpoints "a,b" --entities "Order,Payment"
+  ```
+  输出三类**确定性信号**——文本(状态机/不变式/聚合/限界上下文/权限租户 vs CRUD/展示层)、规模(端点+实体数量)、结构(既有代码是否已分层)——给出 `recommended` / `optional` / `not-needed` 建议与置信度。**只出信号不替用户拍板业务语义**,最终 verdict 由 AI 结合讨论判定。
+- **`config.json` 新增 `ddd` 段**(`config-schema.json` 同步):`enabled`(当前在途功能是否按 DDD 实现)、`scope`、`verdict`、`assessed_at`、`synonyms`。**按功能判定,不是项目级开关**——同一项目里不同功能可各自决定;未开启时后续流程完全不变。
+- **契约 1.2.0 → 1.3.0**:`/scripts/ddd-review` 新增 `assess`/`feature`/`endpoints`/`entities` 参数面,新增 `DddFitAssessment` schema;`decisions.md` 追加 D22。
+
+### 变更(五处 DDD 偏好注入)
+
+| 流程 | 注入内容 | 生效条件 |
+|------|----------|----------|
+| **ql-design** 主题3 数据模型 | 必做 `--assess` 判定;判定需要时追问**聚合边界 / 不变式 / 跨聚合协作方式 / 通用语言**四问,结论写入 `config.json` | 始终做判定 |
+| **ql-build** worker 任务卡 | 四条实现约束:分层单向依赖、按聚合组织、跨聚合用事件或 ID、沿用既有通用语言 | `ddd.enabled=true` |
+| **ql-review** 代码库一致性 | 四项检查:分层方向、聚合完整性、上下文边界、通用语言;违反分层/聚合记 critical,术语漂移记 non-critical,低置信度不阻断 | `ddd.enabled=true` |
+| **ql-fix** 最小修复 | 三条结构约束:不破坏分层方向、不绕过聚合根、不新增同义词;违反者标"结构债" | `ddd.enabled=true` |
+| **ql-replace** 独立评审 | 聚合边界防拆散专项——"两套模型并存"记 critical,不因测试全绿放行 | `ddd.enabled=true` |
+| **ql-add** 定位步骤 | 定位后做 `--assess`;既有已分层则新功能默认沿用 DDD;定位结论须写明归属上下文/聚合 | 始终做判定 |
+| **ql-doc** 章节渲染 | §三 数据模型后追加"领域模型"小节(上下文归属/聚合清单/不变式/跨聚合协作),只写实际存在结构 | `ddd.enabled=true` |
+
+- **`ql-reviewer` 代理**:新增第 6 条纪律(DDD 一致性四项),明确"低置信度不阻断优先于结构洁癖"。
+- **`ql-design` / `ql-build` SKILL**:同步判定流程与实现约束。
+
+### 验证
+
+- `ddd-review.mjs --self-test`:**33 项断言**(原 24 + 新增 9),覆盖判定正例(领域复杂 → recommended)、反例(纯 CRUD 单点 → not-needed)、空输入(低置信度不抛错)、缺 manifest 提示。
+- 实测判定:状态机+不变式+聚合+多租户+5端点 → `recommended`(100/100);纯 CRUD 单点 → `not-needed`(0/100)。
+
+## [0.28.0] - 2026-12-04
+
+### 动态工作流真正接入 ZCode 工作流发现机制(add-009)
+
+**背景:** 用户实测指出"用了工作流,但并没有真正与 ZCode 的工作流技能对接"。查证确认:ZCode 的动态工作流只扫描 `<project>/.zcode/workflows/` 与 `~/.zcode/workflows/`(官方 `dynamic-workflows` §16.5),**不扫描插件包 `templates/workflows/`**;`ListSavedWorkflows` 实测 `count=0`;官方 `diagnosing-plugins` 的清单字段只有 `commands/skills/hooks/mcpServers`,此前 `plugin.json` 里的 `workflows` 字段是记录但不执行的无效键(决策 D21)。
+
+### 新增
+
+- **`scripts/install-workflows.mjs` 重写为「全局 + 稳定入口」投放器**:
+  - 默认投放 `~/.zcode/workflows/`(本机所有项目可见,项目仓库零污染),`--scope project` 保留为特殊场景;
+  - 模板中的 `__QL_PLUGIN_ROOT__` 替换为**不含版本号**的稳定入口 `~/.zcode/qiling`,内含 `root.json`(真实插件根 + 版本)、`scripts/*.mjs` 转发器与 `manifest.json` 清单;
+  - `--refresh`:插件升级后只重写 `root.json`,工作流文件无需改动;
+  - `--check`:三重漂移检测(模板内容 / 插件版本 / 入口健康度);
+  - `--remove`:只删清单登记项,用户自建工作流不受影响;
+  - `--self-test`:临时目录端到端自测(7 套模板 × 全局/项目双作用域)。
+  - 关键价值:插件从 marketplace 安装落在带版本号的 `…/<plugin>/<version>/`,直接烘焙路径会在升级后**静默失效**;稳定入口让升级变成一次 `--refresh`。
+- **契约 1.1.0 → 1.2.0(32 → 33 端点)**:新增 `/scripts/install-workflows`(含 `scope`/`refresh`/`check`/`remove` 参数面)与 `WorkflowInstallSummary` schema;`decisions.md` 追加 D21。
+- **npm scripts**:`workflows:install`(全局)/ `workflows:refresh` / `workflows:check` / `workflows:remove` / `workflows:install:project` / `workflows:test`。
+
+### 修复
+
+- **模板元数据非法键**:7 套 `.dwf.ts` 的 `/* zcode-workflow` 块移除 `name:` 键——工作流名由**文件名**决定,宿主实测报 `invalid_metadata: Unrecognized key: "name"`,移除后 7 套全部正常出现在工作流列表。
+- **`plugin.json` 无效字段**:ZCode 不识别的 `workflows` 字段改名 `qilingLoopDocs`(器灵循环文档目录,不参与宿主发现),避免后续维护者误判"已接入工作流发现机制"。
+- **参数默认值可读性**:投放时同步替换 `args.*.default` 中的 `__QL_PLUGIN_ROOT__`,工作流列表不再显示原始占位符。
+
+### 验证
+
+- `ListSavedWorkflows` 实测:`count=7`,七套(`ql-build`/`ql-deliver`/`ql-add`/`ql-replace`/`ql-fix`/`ql-scan`/`ql-ddd`)全部可见,参数默认值正确指向 `~/.zcode/qiling/scripts/*.mjs`。
+- 转发器在项目外目录(如 `/tmp`)实测可正确定位插件脚本并透传退出码——目标项目无需自带 `scripts/`。
+- 全套 15 项自检全绿;`validate.mjs` 新增断言:投放器机制口径、`plugin.json` 禁 `workflows` 字段、模板元数据禁 `name:` 键。
+
+## [0.27.0] - 2026-12-04
+
+### DDD 结构审阅(add-008)
+
+**背景:** 用户希望器灵能帮助管理 DDD 项目结构。`/ql-scan` 已产出模块职责与依赖边的结构化清单(`manifest.json`),是 DDD 审阅的天然输入;复用比重新解析成本低一个数量级,且四维度中三项可纯确定性判定,符合"确定性脚本兜底 + AI 判断"的分工纪律(决策 D20)。
+
+### 新增
+
+- **独立命令 `/ql-ddd`(DDD 结构审阅)**:`commands/ql-ddd.md` + `workflows/ddd.md` + `skills/ql-ddd/SKILL.md` + `templates/workflows/ql-ddd.dwf.ts`(ZCode Dynamic Workflow 模板,含阶段图与评分看板)。
+- **零依赖 `scripts/ddd-review.mjs`**:消费 `.qiling/scan/manifest.json`,做四维度确定性检测——
+  - `boundaries` 限界上下文边界:技术层命名分包、上帝模块(出度+入度双高)、伪共享内核(通用命名被多模块依赖)、模块职责文本重叠(Jaccard ≥ 0.5);
+  - `layering` 分层与依赖方向:domain/application/infrastructure 分层识别、反向依赖、循环依赖(图 DFS 找环);
+  - `tactical` 战术建模要素:词法识别聚合根/值对象/领域服务/仓储/领域事件,检出贫血领域模型;
+  - `ubiquitous` 通用语言一致性:内置同义词组术语漂移、命名风格混用。
+  每维度 100 分起扣(critical −20~25 / warning −8~12 / info −3~4),综合分为均分,等级 ≥85=A、≥70=B、≥55=C、否则 D。产出 `ddd-report.json`(机读)+ `chapter-NN-ddd-audit.md`(人读审阅章,可进文档面板);`unverified` 显式列出无法确定性判定的项。自测 24 项断言。
+- **AI 重构方案**:基于报告生成 `.qiling/scan/ddd-refactor-plan.md`(现状病灶 → 目标结构 → 分步任务清单 → 复核方式),每条建议必须可追溯到具体 finding;**只诊断建议,不改任何业务代码**,落地走 `/ql-add` 或 `/ql-replace`;可选 `ql-reviewer` 独立复核。
+- **自定义同义词组**:`.qiling/planning/config.json` 的 `ddd.synonyms` 可扩展内置词表,覆盖行业术语。
+- **契约 1.0.0 → 1.1.0(30 → 32 端点)**:新增 `/commands/ql-ddd`(含 `dimensions` / `no-plan` 查询参数)与 `/scripts/ddd-review`,`DddReviewSummary` schema 增加 `findings` / `unverified` 字段供工作流直接消费;`decisions.md` 追加 D20。
+- **npm scripts**:`ddd` / `ddd:test`。
+
+### 修复
+
+- **审阅章反复累积**:`ddd-review.mjs` 首版每次审阅都新建一章(测试残留过 chapter-16/17),改为复用已有 `ddd-audit` 章原地覆写,并补自测断言。
+- **审阅章骨架漂移**:首版章节骨架不满足 `docsmap --check` 的最小骨架(导学 / 是什么 / 快速上手 / 使用说明 / 小结 / 附录 A / 附录 C),审阅一落盘就让文档树报"缺骨架节";已按最小骨架重写。
+- **上帝模块误报**:首版阈值过松(出度 ≥ max(3, 模块数×0.5) 且入度 ≥ 2),把本仓库 `scripts` 模块误判为 critical;收紧为出度 ≥ max(4, ceil(模块数×0.6)) 且入度 ≥ 3 后误报消除(本仓库 90/100,A 级,1 条 info)。
+- **安装器模板计数硬编码**:`install-workflows.mjs` 自测写死"6 套",新增 `ql-ddd.dwf.ts` 后失效;改为按 `templates/workflows/` 实际内容动态计数。
+
+### 变更
+
+- `validate.mjs` 期望命令扩至 12 个、必需工作流扩至 14 个、`.dwf.ts` 静态校验清单扩至 7 套、新增 `scripts/ddd-review.mjs` 存在性断言。
+- `scripts/agents.mjs` 触发表新增「DDD 结构体检 / 限界上下文与分层」场景。
+- README / docs/ARCHITECTURE.md 目录树与计数同步(命令 12 / 工作流 14 / 模板 7 套 .dwf.ts)。
+- 文档树新增第 15 章 `ql-ddd · DDD 结构审阅`(功能章)与第 16 章(本仓库实盘审阅快照)。
+
 ## [0.26.0] - 2026-12-03
 
 ### 跨语言扫描、构建评审极速化、标杆能力吸收与 ZCode Dynamic Workflow 全面适配(replace-001 + add-004 ~ add-007)

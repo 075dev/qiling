@@ -1,17 +1,32 @@
 /* zcode-workflow
-name: ql-scan
 description: 器灵跨语言通用项目解析工作流——并行拆解任意语言项目的功能、模块与 API，经 docsmap.mjs 实盘证据门控与自动修复后产出教科书式文档树(.qiling/docs/)。
 whenToUse: 接手任意语言已有项目、全面拆解功能/模块/API，或结构大改后用工作流并行重扫文档树时使用。
 args:
   docsmapScript:
     type: string
-    description: scripts/docsmap.mjs 的路径（默认当前仓库 scripts/docsmap.mjs；跨项目使用时传入器灵插件缓存中的绝对路径）
-    default: scripts/docsmap.mjs
+    description: 器灵 docsmap.mjs 脚本路径（缺省指向插件自带脚本）
+    default: __QL_PLUGIN_ROOT__/scripts/docsmap.mjs
   force:
     type: boolean
     description: 是否强制覆盖已存在的起步章（manual 保护区自动保留）
     default: false
 */
+
+const QL_PLUGIN_ROOT = "__QL_PLUGIN_ROOT__";
+
+/**
+ * 脚本路径解析:安装到 .zcode/workflows/ 后,占位符已被替换为插件绝对路径;
+ * 若直接从插件模板运行(占位符未替换),回退到项目相对路径(器灵自身 dogfooding)。
+ */
+function resolveScript(configured: string, fallback: string): string {
+  if (configured.length === 0) return fallback;
+  const marker = "__QL_PLUGIN_ROOT__";
+  if (configured.startsWith(marker)) {
+    const rel = configured.slice(marker.length);
+    return QL_PLUGIN_ROOT === marker ? "." + rel : QL_PLUGIN_ROOT + rel;
+  }
+  return configured;
+}
 
 interface ModuleTarget {
   /** 模块唯一标识（短英文 slug） */
@@ -90,9 +105,7 @@ interface ModuleDetail {
   apis: ApiItem[];
 }
 
-const docsmapScript = typeof args.docsmapScript === "string" && args.docsmapScript.length > 0
-  ? args.docsmapScript
-  : "scripts/docsmap.mjs";
+const docsmapScript = resolveScript(String(args.docsmapScript ?? ""), "./scripts/docsmap.mjs");
 const forceFlag = Boolean(args.force);
 
 artifact.board("module-progress", {

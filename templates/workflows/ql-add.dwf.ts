@@ -1,5 +1,4 @@
 /* zcode-workflow
-name: ql-add
 description: 器灵增量加功能工作流——支持增量草案冲突预览（change-delta）、聚焦新增范围实现与测试、确定性验证门控与预打包独立评审。
 whenToUse: 在已有器灵契约的项目上纯追加新功能，需要严格限定增量范围并走预打包评审与回归验证时使用。
 args:
@@ -21,13 +20,29 @@ args:
     default: standard
   changeDeltaScript:
     type: string
-    description: 器灵 change-delta.mjs 脚本路径（跨项目运行时传入插件缓存绝对路径）
-    default: scripts/change-delta.mjs
+    description: 器灵 change-delta.mjs 脚本路径（缺省指向插件自带脚本）
+    default: __QL_PLUGIN_ROOT__/scripts/change-delta.mjs
   reviewPackScript:
     type: string
-    description: 器灵 review-pack.mjs 脚本路径（跨项目运行时传入插件缓存绝对路径）
-    default: scripts/review-pack.mjs
+    description: 器灵 review-pack.mjs 脚本路径（缺省指向插件自带脚本）
+    default: __QL_PLUGIN_ROOT__/scripts/review-pack.mjs
 */
+
+const QL_PLUGIN_ROOT = "__QL_PLUGIN_ROOT__";
+
+/**
+ * 脚本路径解析:安装到 .zcode/workflows/ 后,占位符已被替换为插件绝对路径;
+ * 若直接从插件模板运行(占位符未替换),回退到项目相对路径(器灵自身 dogfooding)。
+ */
+function resolveScript(configured: string, fallback: string): string {
+  if (configured.length === 0) return fallback;
+  const marker = "__QL_PLUGIN_ROOT__";
+  if (configured.startsWith(marker)) {
+    const rel = configured.slice(marker.length);
+    return QL_PLUGIN_ROOT === marker ? "." + rel : QL_PLUGIN_ROOT + rel;
+  }
+  return configured;
+}
 
 interface AddReview {
   /** 是否批准 */
@@ -61,12 +76,8 @@ const reviewDepth =
   (args.reviewDepth === "quick" || args.reviewDepth === "standard" || args.reviewDepth === "deep")
     ? args.reviewDepth
     : "standard";
-const changeDeltaScript = typeof args.changeDeltaScript === "string" && args.changeDeltaScript.length > 0
-  ? args.changeDeltaScript
-  : "scripts/change-delta.mjs";
-const reviewPackScript = typeof args.reviewPackScript === "string" && args.reviewPackScript.length > 0
-  ? args.reviewPackScript
-  : "scripts/review-pack.mjs";
+const changeDeltaScript = resolveScript(String(args.changeDeltaScript ?? ""), "./scripts/change-delta.mjs");
+const reviewPackScript = resolveScript(String(args.reviewPackScript ?? ""), "./scripts/review-pack.mjs");
 
 const verifiedChecks: string[] = [];
 const notCoveredChecks: string[] = [];

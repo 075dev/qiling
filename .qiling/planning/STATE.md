@@ -1,13 +1,16 @@
 ---
 ql_state_version: '1.0'
-ql_version: '0.26.0'
+ql_version: '0.29.0'
 current_phase: 1
 status: shipped
-api_endpoints_count: 30
+api_endpoints_count: 33
 event_messages_count: 7(+agents.synced,+change.staged)
 last_activity: >-
-  remove-legacy-aliases completed(按用户指示删除 4 个已更名旧别名命令 ql-chapter/ql-discuss/ql-docsmap/ql-ship
-  及 LEGACY_ALIASES 豁免,commands/ 与 skills/ 严格 11 对 11 一一对应,契约 1.0.0,取代 D3 → D19,宪法 C9 1.2.0)
+  ddd-preference completed(DDD 偏好前置到全流程:ddd-review.mjs 新增 --assess 功能级适配判定,
+  输出文本/规模/结构信号 + recommended/optional/not-needed 建议;按 config.json 的 ddd.enabled
+  把 DDD 偏好注入 ql-design 聚合边界四问 / ql-build 四条实现约束 / ql-review 四项一致性检查 /
+  ql-fix 三条结构约束 / ql-replace 聚合防拆散 / ql-doc 领域模型小节;按功能判定而非项目开关;
+  契约 1.3.0 / 33 端点,决策 D22)
 work_branch: ql/phase-1-spec-as-is-baseline
 base_sha: cc77cf49861d7d762bce7653463b953fd10337cf
 implementation_baseline: brownfield(spec-as-is,D4)
@@ -24,7 +27,7 @@ waves_executed: 0(内联单轮)
 # 项目状态
 
 ## 当前位置
-阶段: 1(add-001 → add-002 → add-003 均 shipped → fix-001 shipped,0.25.1 修复轮)→ 下一步:推送 0.25.1(用户确认后);后续改进候选(契约 linter verify:contract / 多任务在途状态机 / 宿主 hooks 自动校验)见 CHANGELOG 0.25.1 留档
+阶段: 1(add-001 → add-003 均 shipped → fix-001 shipped,0.25.1 修复轮 → 0.26.0 发版 → add-008 DDD 结构审阅,0.27.0 → add-009 动态工作流接入 ZCode 发现机制,D21)→ 下一步:按需发版/推送;后续改进候选(契约 linter verify:contract / 多任务在途状态机 / 宿主 hooks 自动校验)见 CHANGELOG 0.25.1 留档
 
 ## Clarity Breakdown(冻结门评分,2026-09-20)
 

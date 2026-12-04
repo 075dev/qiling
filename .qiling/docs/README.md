@@ -37,6 +37,8 @@
 - [第 10 章 · ql-update · 升级迁移](./chapters/chapter-10-ql-update.md)
 - [第 11 章 · ql-next · 位置推导](./chapters/chapter-11-ql-next.md)
 - [第 14 章 · ql-init · AGENTS.md 全局管控](./chapters/chapter-14-ql-init-agents-governance.md)
+- [第 15 章 · ql-ddd · DDD 结构审阅](./chapters/chapter-15-ql-ddd.md)
+- [第 16 章 · DDD 结构审阅(实盘快照)](./chapters/chapter-16-ddd-audit.md)
 
 **第五篇 · 可视化面板**
 

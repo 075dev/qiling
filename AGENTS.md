@@ -14,7 +14,7 @@
 
 <!-- ql:managed:start -->
 
-## 器灵工作流管控(QiLing Workflow v0.26.0)
+## 器灵工作流管控(QiLing Workflow v0.29.0)
 
 > 本块由器灵从项目工件自动渲染(`<!-- ql:managed:start/end -->` 之间),请勿手改;
 > 更新方式:重跑 `/ql-init` 或 `node <插件>/scripts/agents.mjs`。块外是你的手写区,器灵永不修改。
@@ -31,6 +31,7 @@
 | 加新功能(纯追加) | `/ql-add` | 契约先行 → 增量构建 → 章节同步 |
 | 替换 / 改造既有功能 | `/ql-replace` | 旧端点必须过契约处置(deprecated / 移除) |
 | 接手项目 / 生成或刷新文档树 | `/ql-scan` | 从代码反推章节文档,格式与 ql-doc 一致 |
+| DDD 结构体检 / 限界上下文与分层 | `/ql-ddd` | 四维度确定性审阅,只诊断建议不改代码 |
 | 交付后更新章节留档 | `/ql-doc` | 按契约 + 构建报告产出功能章节 |
 | 升级器灵插件后 | `/ql-update` | 工件迁移(自动备份,幂等) |
 | AGENTS.md 管控块过期 / 漂移 | `/ql-init` | 重渲染管理块,手写区永不触碰 |
@@ -50,17 +51,17 @@
 
 ### 契约与决策(改行为前必读)
 
-- 契约:`.qiling/planning/context/openapi.yaml` v1.0.0(30 端点)——改端点先改契约
+- 契约:`.qiling/planning/context/openapi.yaml` v1.3.0(33 端点)——改端点先改契约
 - 决策账本:`.qiling/planning/context/decisions.md`(append-only;推翻旧决策须走"取代 D-N"流程)
 
 ### 当前位置(快照,提取自 STATE.md)
 
-- 状态:shipped · 阶段:1 · 最近活动:remove-legacy-aliases completed(按用户指示删除 4 个已更名旧别名命令 ql-chapter/ql-discuss/ql-docsmap/ql-ship 及 LEGACY_ALIASES 豁免,commands/ 与 skills/ 严格 11 对 11 一一对应,契约 1.0.0,取代 D3 → D19,宪法 C9 1.2.0)
-- 文档树:`.qiling/docs/`(14 章 / 5 篇)——ZCode 中说"打开文档面板"即可视化阅读
+- 状态:shipped · 阶段:1 · 最近活动:ddd-preference completed(DDD 偏好前置到全流程:ddd-review.mjs 新增 --assess 功能级适配判定, 输出文本/规模/结构信号 + recommended/optional/not-needed 建议;按 config.json 的 ddd.enabled 把 DDD 偏好注入 ql-design 聚合边界四问 / ql-build 四条实现约束 / ql-review 四项一致性检查 / ql-fix 三条结构约束 / ql-replace 聚合防拆散 / ql-doc 领域模型小节;按功能判定而非项目开关; 契约 1.3.0 / 33 端点,决策 D22)
+- 文档树:`.qiling/docs/`(16 章 / 5 篇)——ZCode 中说"打开文档面板"即可视化阅读
 - 位置推导:`/ql-next`(只读零副作用)
 
 ### 项目命令(package.json scripts)
 
-`npm run validate`、`npm run rename`、`npm run verify:flow`、`npm run chapter:render`、`npm run docsmap`、`npm run docsmap:check`、`npm run docsmap:test`、`npm run migrate`、`npm run migrate:test`、`npm run verify:schema`、`npm run build:ui`、`npm run verify:ui`、`npm run agents`、`npm run agents:test`、`npm run build:prep`、`npm run build:prep:test`、`npm run review:pack`、`npm run review:pack:test`、`npm run blast`、`npm run blast:test`、`npm run change`、`npm run change:test`
+`npm run validate`、`npm run rename`、`npm run verify:flow`、`npm run chapter:render`、`npm run docsmap`、`npm run docsmap:check`、`npm run docsmap:test`、`npm run migrate`、`npm run migrate:test`、`npm run verify:schema`、`npm run build:ui`、`npm run verify:ui`、`npm run agents`、`npm run agents:test`、`npm run build:prep`、`npm run build:prep:test`、`npm run review:pack`、`npm run review:pack:test`、`npm run blast`、`npm run blast:test`、`npm run change`、`npm run change:test`、`npm run ddd`、`npm run ddd:test`、`npm run workflows:install`、`npm run workflows:refresh`、`npm run workflows:check`、`npm run workflows:remove`、`npm run workflows:install:project`、`npm run workflows:test`
 
 <!-- ql:managed:end -->

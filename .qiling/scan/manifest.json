@@ -1,0 +1,663 @@
+{
+  "schema_version": "1.0",
+  "project": {
+    "name": "器灵 Zcode 工作流插件(@qiling/zcode-workflow)",
+    "slug": "qiling",
+    "type": "Node.js ZCode 工作流插件(纯 ESM、零运行时 npm 依赖,含 MCP stdio 服务与单文件内联 UI 面板)",
+    "description": "面向 ZCode 的讨论驱动开发工作流插件,提供“定方案(ql-design)→写代码(ql-build)→交付(ql-deliver)”三步主循环、三条旁路(修 Bug/加功能/替换功能)及维护命令,配套零依赖 CLI 工具链与契约/文档双可视化 MCP 面板。",
+    "build_system": "Node.js 原生 ESM + npm scripts(零第三方构建器;通过 scripts/build-panel.mjs 将 ui/src/* 静态内联生成单文件 ui/panel.html 与 ui/docs.html,并通过 scripts/validate.mjs、scripts/flow-verify.mjs 等脚本完成全链路校验)",
+    "package_manager": "npm(纯零运行时依赖,无 node_modules 与 lockfile,仅在 package.json 声明 Node >=20.0.0 引擎与 14 条 npm scripts)"
+  },
+  "modules": [
+    {
+      "id": "skills",
+      "name": "技能与命令代理层",
+      "path": "skills",
+      "responsibility": "定义 11 个器灵核心工作流技能(三步主循环 ql-design/ql-build/ql-deliver、三条旁路 ql-fix/ql-add/ql-replace、五项维护面 ql-scan/ql-doc/ql-init/ql-next/ql-update),声明每个技能的触发边界、参数提示、允许工具集与门控纪律,并与 commands/ 斜杠命令和 agents/ 角色代理协同作为用户交互入口;具体流程编排委托给 workflows/,确定性文档/管控/迁移执行调用 scripts/,契约面板可视化调用 mcp。",
+      "depends_on": [
+        "workflows",
+        "scripts",
+        "mcp"
+      ],
+      "evidence": "skills/ql-design/SKILL.md:1"
+    },
+    {
+      "id": "workflows",
+      "name": "工作流编排与模板层",
+      "path": "workflows",
+      "responsibility": "沉淀 13 份分阶段工作流编排规程(三步主循环 design/build-skeleton/build-fill/review/deliver、三条增量旁路 fix/add/replace 及五项维护面 scan/doc/init/next/update),通过 ql:loop-host 声明挂载点、门控纪律与多智能体派发边界,并协同 templates/ 下标准工件模板规范契约、流程图、决策轨迹、构建/验证/评审报告与教科书式章节文档产出;在文档渲染、AGENTS.md 管理块生成与工件迁移环节调用 scripts 模块确定性脚本。",
+      "depends_on": [
+        "scripts"
+      ],
+      "evidence": "workflows/design.md:1"
+    },
+    {
+      "id": "scripts",
+      "name": "零依赖工具链与自检引擎",
+      "path": "scripts",
+      "responsibility": "提供 14 个仅依赖 Node.js 内置模块的纯 ESM 确定性脚本,承担三大职责:(1) 项目文档树(.qiling/docs/)的两段式通用跨语言清单校验与确定性渲染、章节端到端渲染及漂移检测;(2) 工件升级迁移(M1-M7 幂等迁移与自动备份)及 AGENTS.md 管控块渲染与手写区保护;(3) 插件骨架/版本号/流程/Schema/MCP-UI 全链路自检、单文件面板 HTML 组装及格式转换维护。职责严格限定于确定性计算、实盘校验、文件渲染与自动化自测,不承担 AI 编排(属 skills/workflows)或常驻 MCP 服务(属 mcp);其中自检与冒烟脚本直接读取校验 skills/、workflows/、mcp/ 并通过 stdio JSON-RPC 拉起 mcp/server.mjs 进行集成验证。",
+      "depends_on": [
+        "mcp",
+        "skills",
+        "workflows"
+      ],
+      "evidence": "scripts/validate.mjs:1"
+    },
+    {
+      "id": "mcp",
+      "name": "MCP 服务与可视化面板",
+      "path": "mcp",
+      "responsibility": "提供零外部 npm 依赖的 MCP stdio 服务端 qiling-ui(mcp/server.mjs 与 vendored js-yaml 4.1.0),实时读取并解析当前工作区磁盘上的器灵规划工件(.qiling/planning/context/{openapi.yaml,event-flow.md} 与 STATE.md,兼容 .planning/)及文档树工件(.qiling/docs/{README.md,chapters/*.md},兼容 docs/),对外暴露契约面板(ql_design_panel/ql_panel_data)与文档面板(ql_docs_panel/ql_docs_data)工具及 MCP 资源,并托管分发位于 ui/ 目录的双交互单文件面板(ui/panel.html、ui/docs.html,源码位于 ui/src/* 与 ui/*.template.html,内联 vendored mermaid 11.12.0)。运行时仅依赖 Node.js 内置模块与 vendored 组件,不依赖插件内 skills、workflows、scripts 模块代码。",
+      "depends_on": [],
+      "evidence": "mcp/server.mjs:37"
+    }
+  ],
+  "features": [
+    {
+      "feature": "core-workflow-skills",
+      "evidence": "skills/ql-build/SKILL.md:25",
+      "modules": [
+        "skills"
+      ],
+      "description": "承载讨论驱动开发主循环(讨论定契约 → 波次并行构建与独立评审 → 双门交付收尾),通过派发 ql-builder-coordinator/ql-builder-worker/ql-reviewer 角色代理并引用 workflows/ 实现端到端闭环",
+      "title": "核心三步循环技能",
+      "files": [
+        "skills/ql-design/SKILL.md",
+        "skills/ql-build/SKILL.md",
+        "skills/ql-deliver/SKILL.md"
+      ]
+    },
+    {
+      "title": "变更旁路技能",
+      "modules": [
+        "skills"
+      ],
+      "files": [
+        "skills/ql-fix/SKILL.md",
+        "skills/ql-add/SKILL.md",
+        "skills/ql-replace/SKILL.md"
+      ],
+      "description": "承载不重开主循环的三条变更旁路:复现优先的缺陷修复(ql-fix)、契约先行的纯新增功能(ql-add)与含旧端点处置及调用方改写的功能替换(ql-replace)",
+      "feature": "bypass-workflow-skills",
+      "evidence": "skills/ql-replace/SKILL.md:24"
+    },
+    {
+      "description": "承载项目接手解析(ql-scan)、交付章节留档(ql-doc)、AGENTS.md 管控块渲染(ql-init)、只读状态推导(ql-next)与升级工件迁移(ql-update)等文档及环境维护能力",
+      "feature": "maintenance-doc-skills",
+      "files": [
+        "skills/ql-scan/SKILL.md",
+        "skills/ql-doc/SKILL.md",
+        "skills/ql-init/SKILL.md",
+        "skills/ql-next/SKILL.md",
+        "skills/ql-update/SKILL.md"
+      ],
+      "evidence": "skills/ql-scan/SKILL.md:18",
+      "modules": [
+        "skills"
+      ],
+      "title": "文档与维护面技能"
+    },
+    {
+      "feature": "core-dev-loop",
+      "files": [
+        "workflows/design.md",
+        "workflows/build-skeleton.md",
+        "workflows/build-fill.md",
+        "workflows/review.md",
+        "workflows/deliver.md",
+        "templates/openapi-spec.yaml",
+        "templates/event-flow.md",
+        "templates/decisions.md",
+        "templates/constitution.md",
+        "templates/config.json",
+        "templates/config-schema.json",
+        "templates/state.md",
+        "templates/verification.md",
+        "templates/review.md"
+      ],
+      "evidence": "workflows/design.md:1",
+      "title": "核心三步开发与质量门编排",
+      "modules": [
+        "workflows"
+      ],
+      "description": "编排「讨论定契约(design)→ 骨架先行波次构建(build-skeleton)→ 填充与自动验证(build-fill)→ 独立评审与处置账本(review)→ 双门交付收尾(deliver)」完整主循环,内置项目形态契约转译、量化歧义度冻结门、内联/编排派发决策门、波次绿基线门与验证时效 STALE 门控。"
+    },
+    {
+      "feature": "incremental-bypass-flows",
+      "files": [
+        "workflows/fix.md",
+        "workflows/add.md",
+        "workflows/replace.md",
+        "templates/bugfix-report.md"
+      ],
+      "title": "三条旁路增量演进编排",
+      "evidence": "workflows/fix.md:1",
+      "modules": [
+        "workflows"
+      ],
+      "description": "规范存量项目的三条增量旁路:缺陷修复(fix:复现硬门控 → 五源根因分析 → 最小修复与回归)、功能纯追加(add:资源域落点判定 → 契约就地递增 → 增量波次构建 → 章节同步)及功能替换(replace:调用方引用面扫描 → deprecated/remove 策略处置 → 旧痕迹残留专项评审)。"
+    },
+    {
+      "feature": "maintenance-doc-governance",
+      "modules": [
+        "workflows"
+      ],
+      "title": "维护面、文档留档与治理编排",
+      "files": [
+        "workflows/scan.md",
+        "workflows/doc.md",
+        "workflows/init.md",
+        "workflows/next.md",
+        "workflows/update.md",
+        "templates/chapter.md",
+        "templates/chapter-index.md"
+      ],
+      "evidence": "workflows/scan.md:1",
+      "description": "提供跨语言项目两段式解析建树(scan)、交付后教科书式章节留档与人工保护区保留(doc)、AGENTS.md 确定性管理块与手写区双层生成(init)、基于磁盘事实的零副作用状态路由(next)及插件升级后带自动备份的幂等工件迁移(update)。"
+    },
+    {
+      "title": "跨语言文档树生成与实盘证据校验",
+      "modules": [
+        "scripts"
+      ],
+      "description": "负责项目文档树(.qiling/docs/)的确定性生成、索引同步与只读漂移校验:通过两段式 universal-manifest 架构实盘校验所有 file:line 证据锚点并渲染起步章、模块依赖 Mermaid 图与功能域章,保留 manual 人工保护区并内置密钥扫描门控,兼容旧版静态扫描与 OpenAPI 章节端到端渲染验证。",
+      "feature": "docs-toolchain",
+      "evidence": "scripts/docsmap.mjs:49",
+      "files": [
+        "scripts/docsmap.mjs",
+        "scripts/docsmap-manifest.mjs",
+        "scripts/docsmap-test.mjs",
+        "scripts/chapter-render.mjs"
+      ]
+    },
+    {
+      "title": "工件升级迁移与 AGENTS.md 全局管控",
+      "feature": "artifact-migration-governance",
+      "evidence": "scripts/migrate.mjs:95",
+      "description": "作为 /ql-update 与 /ql-init 的确定性执行层:通过 M1-M7 幂等迁移规则表自动备份并升级 .qiling/planning/ 工件格式(含 .planning/ 目录迁移与版本锚点维护,严守不触碰用户契约与决策),同时提取项目工件事实确定性渲染 AGENTS.md 管控块、严格保护块外手写区并提供漂移检测与自测。",
+      "modules": [
+        "scripts"
+      ],
+      "files": [
+        "scripts/migrate.mjs",
+        "scripts/agents.mjs"
+      ]
+    },
+    {
+      "evidence": "scripts/validate.mjs:45",
+      "feature": "plugin-validation-ui-build",
+      "files": [
+        "scripts/validate.mjs",
+        "scripts/flow-verify.mjs",
+        "scripts/jsonschema-check.mjs",
+        "scripts/build-panel.mjs",
+        "scripts/ui-smoke.mjs",
+        "scripts/convertClaudeAgentToZcodeAgent.mjs",
+        "scripts/convertClaudeCommandToClaudeSkill.mjs",
+        "scripts/rename.mjs"
+      ],
+      "description": "保障插件发版质量与宿主适配的自动化工具集:覆盖插件骨架与五处版本号/目录树/MCP 与 UI 组件一致性校验、三步循环沙盒模拟与真实文件断言、零依赖 JSON Schema Draft-07 校验、单文件契约/文档 UI 面板组装、MCP stdio JSON-RPC 端到端冒烟测试,以及 Claude 到 Zcode 格式转换与仓库重命名维护脚本。",
+      "modules": [
+        "scripts"
+      ],
+      "title": "插件全链路自检、UI 组装与格式转换"
+    },
+    {
+      "modules": [
+        "mcp"
+      ],
+      "title": "MCP stdio 协议服务端与资源分发",
+      "description": "基于 Node.js 内置模块与 vendored js-yaml 实现按行分隔 JSON-RPC 2.0 的 MCP stdio 协议服务端(qiling-ui),处理 initialize/ping/tools/*/resources/* 与通知帧,完成工作区根目录定位、插件版本同步以及 4 个工具与 4 个资源的注册分发。",
+      "evidence": "mcp/server.mjs:606",
+      "feature": "mcp-stdio-server",
+      "files": [
+        "mcp/server.mjs",
+        "mcp/vendor/js-yaml.min.cjs",
+        "mcp/vendor/LICENSES.md"
+      ]
+    },
+    {
+      "modules": [
+        "mcp"
+      ],
+      "evidence": "mcp/server.mjs:191",
+      "description": "实时定位并解析工作区 .qiling/planning/(兼容 .planning/)下的 openapi.yaml、event-flow.md 与 STATE.md,通过 ql_design_panel / ql_panel_data 及对应资源驱动 ui/panel.html 单文件面板,提供按 tag 过滤与搜索端点、$ref 递归展开跳转、Components Schema 浏览与 Mermaid 流程图渲染。",
+      "title": "契约与流程图交互面板(design surface)",
+      "feature": "design-panel-surface",
+      "files": [
+        "mcp/server.mjs",
+        "ui/panel.template.html",
+        "ui/src/panel.js",
+        "ui/src/panel.css",
+        "ui/panel.html"
+      ]
+    },
+    {
+      "files": [
+        "mcp/server.mjs",
+        "ui/docs.template.html",
+        "ui/src/docs.js",
+        "ui/src/docs.css",
+        "ui/docs.html"
+      ],
+      "feature": "docs-panel-surface",
+      "title": "可视化文档树面板(docs surface)",
+      "evidence": "mcp/server.mjs:355",
+      "description": "实时扫描并解析工作区 .qiling/docs/(兼容 docs/)下的 README.md 篇目目录树与 chapters/*.md 章节 frontmatter、标题树及统计数据,提供超 64KiB 兜底截断保护,并驱动 ui/docs.html 单文件三栏文档面板(自写安全 Markdown 渲染器、Mermaid 直渲、章节检索、本页目录滚动联动及明暗主题跟随)。",
+      "modules": [
+        "mcp"
+      ]
+    }
+  ],
+  "apis": [
+    {
+      "feature": "core-workflow-skills",
+      "kind": "command",
+      "name": "/ql-design",
+      "evidence": "skills/ql-design/SKILL.md:2",
+      "summary": "讨论驱动开发入口,通过对话产出 OpenAPI 3.1 契约、Mermaid 事件流程图与决策轨迹,支持 --auto 自动模式并可调用 ql_design_panel 展示面板",
+      "module": "skills"
+    },
+    {
+      "summary": "AI 波次并行构建入口,含派发决策门、Walking Skeleton 骨架、逻辑填充、自动验证与 ql-reviewer 独立评审,支持 --skeleton-only / --fill-only",
+      "name": "/ql-build",
+      "feature": "core-workflow-skills",
+      "module": "skills",
+      "kind": "command",
+      "evidence": "skills/ql-build/SKILL.md:2"
+    },
+    {
+      "module": "skills",
+      "summary": "交付收尾入口,校验验证通过与评审裁定双门后经用户确认创建 PR/推送并推进 STATE 阶段",
+      "kind": "command",
+      "evidence": "skills/ql-deliver/SKILL.md:2",
+      "name": "/ql-deliver",
+      "feature": "core-workflow-skills"
+    },
+    {
+      "evidence": "skills/ql-fix/SKILL.md:2",
+      "module": "skills",
+      "name": "/ql-fix",
+      "kind": "command",
+      "feature": "bypass-workflow-skills",
+      "summary": "复现优先的缺陷修复旁路入口,强制先定位根因再最小修复与回归验证,支持 --no-review"
+    },
+    {
+      "summary": "功能追加旁路入口,定位章节落点、就地补契约、增量波次构建并同步章节文档,支持 --at 指定落点",
+      "evidence": "skills/ql-add/SKILL.md:2",
+      "kind": "command",
+      "feature": "bypass-workflow-skills",
+      "module": "skills",
+      "name": "/ql-add"
+    },
+    {
+      "name": "/ql-replace",
+      "summary": "功能替换旁路入口,盘点调用方引用面并按 deprecated/remove 策略处置旧端点后增量构建与全量回归",
+      "kind": "command",
+      "evidence": "skills/ql-replace/SKILL.md:2",
+      "module": "skills",
+      "feature": "bypass-workflow-skills"
+    },
+    {
+      "evidence": "skills/ql-scan/SKILL.md:2",
+      "feature": "maintenance-doc-skills",
+      "name": "/ql-scan",
+      "summary": "跨语言通用项目解析与文档树生成入口,采用 AI 拆解 manifest.json + docsmap.mjs 实盘校验与渲染两段式架构",
+      "kind": "command",
+      "module": "skills"
+    },
+    {
+      "kind": "command",
+      "summary": "章节留档生成入口,基于 OpenAPI 与构建报告产出教科书式功能章节与共享索引,保留 manual 人工保护区",
+      "name": "/ql-doc",
+      "evidence": "skills/ql-doc/SKILL.md:2",
+      "feature": "maintenance-doc-skills",
+      "module": "skills"
+    },
+    {
+      "summary": "AGENTS.md 全局管控生成入口,调用 scripts/agents.mjs 确定性渲染 ql:managed 管理块并保护手写区,支持 --check 漂移检测",
+      "name": "/ql-init",
+      "evidence": "skills/ql-init/SKILL.md:2",
+      "kind": "command",
+      "module": "skills",
+      "feature": "maintenance-doc-skills"
+    },
+    {
+      "summary": "只读零副作用的下一步推导入口,基于磁盘产物与 git 事实判定当前位置并给出主推荐命令",
+      "module": "skills",
+      "evidence": "skills/ql-next/SKILL.md:2",
+      "feature": "maintenance-doc-skills",
+      "name": "/ql-next",
+      "kind": "command"
+    },
+    {
+      "kind": "command",
+      "feature": "maintenance-doc-skills",
+      "evidence": "skills/ql-update/SKILL.md:2",
+      "name": "/ql-update",
+      "summary": "插件升级后的工件迁移入口,调用 scripts/migrate.mjs 执行 dry-run 预览、自动备份与幂等迁移,绝不触碰契约与决策",
+      "module": "skills"
+    },
+    {
+      "kind": "hook",
+      "name": "ql:loop-host discuss (workflows/design.md)",
+      "summary": "讨论设计工作流规程入口(points: discuss:pre, discuss:post),编排环境勘察、非 HTTP 契约转译、分主题澄清、决策轨迹落账与歧义度 ≤ 0.2 契约冻结门。",
+      "module": "workflows",
+      "feature": "core-dev-loop",
+      "evidence": "workflows/design.md:1"
+    },
+    {
+      "summary": "Walking Skeleton 骨架构建编排规程(points: build:skeleton:pre, build:skeleton:post),管控特性分支与 worktree 隔离、内联/编排派发决策门、波次并行执行及波次绿基线门。",
+      "feature": "core-dev-loop",
+      "kind": "hook",
+      "evidence": "workflows/build-skeleton.md:1",
+      "module": "workflows",
+      "name": "ql:loop-host build-skeleton (workflows/build-skeleton.md)"
+    },
+    {
+      "evidence": "workflows/build-fill.md:1",
+      "kind": "hook",
+      "feature": "core-dev-loop",
+      "name": "ql:loop-host build-fill (workflows/build-fill.md)",
+      "summary": "填充实现与自动验证编排规程(points: build:fill:pre, build:fill:post),驱动 mock 替换为真实逻辑、fresh evidence 主会话复核并串行衔接独立评审。",
+      "module": "workflows"
+    },
+    {
+      "evidence": "workflows/review.md:1",
+      "name": "ql:loop-host review (workflows/review.md)",
+      "feature": "core-dev-loop",
+      "kind": "hook",
+      "summary": "独立评审编排规程(points: build:review:pre, build:review:post),由主会话直派全新上下文 ql-reviewer 输出三结论评审与 append-only 处置账本,管控最多 2 轮复审及用户显式 WAIVED 豁免。",
+      "module": "workflows"
+    },
+    {
+      "name": "ql:loop-host ship (workflows/deliver.md)",
+      "feature": "core-dev-loop",
+      "kind": "hook",
+      "summary": "交付收尾编排规程(points: ship:pre, ship:post),执行验证时效 STALE 与评审双门校验,经用户确认收尾方式后推送/创建 PR 并自动跳接章节留档。",
+      "module": "workflows",
+      "evidence": "workflows/deliver.md:1"
+    },
+    {
+      "module": "workflows",
+      "kind": "hook",
+      "evidence": "workflows/fix.md:1",
+      "name": "ql:loop-host fix (workflows/fix.md)",
+      "summary": "缺陷修复旁路规程(points: fix:pre, fix:post),以复现测试为硬门控,强制五源交叉根因分析、最小修复、两次即停保护、全量回归与同类扫描。",
+      "feature": "incremental-bypass-flows"
+    },
+    {
+      "name": "ql:loop-host add (workflows/add.md)",
+      "kind": "hook",
+      "feature": "incremental-bypass-flows",
+      "summary": "功能追加旁路规程(points: add:pre, add:post),规范资源域章节落点定位、OpenAPI 就地语义化版本递增、增量波次构建与文档索引同步。",
+      "module": "workflows",
+      "evidence": "workflows/add.md:1"
+    },
+    {
+      "name": "ql:loop-host replace (workflows/replace.md)",
+      "feature": "incremental-bypass-flows",
+      "summary": "功能替换旁路规程(points: replace:pre, replace:post),强制调用方引用面全仓盘点、deprecated/remove 契约处置、同步改写调用方与旧痕迹残留专项评审。",
+      "module": "workflows",
+      "evidence": "workflows/replace.md:1",
+      "kind": "hook"
+    },
+    {
+      "module": "workflows",
+      "summary": "跨语言项目两段式解析与文档树生成规程(points: docsmap:pre, docsmap:post),编排 AI 深度拆解 manifest.json 并调用 scripts/docsmap.mjs --manifest 完成实盘证据校验与确定性渲染。",
+      "feature": "maintenance-doc-governance",
+      "name": "ql:loop-host docsmap (workflows/scan.md)",
+      "kind": "hook",
+      "evidence": "workflows/scan.md:1"
+    },
+    {
+      "name": "ql:loop-host chapter (workflows/doc.md)",
+      "feature": "maintenance-doc-governance",
+      "kind": "hook",
+      "summary": "教科书式章节留档规程(points: chapter:pre, chapter:post),按功能域渲染章节正文与附录、原样保留 manual 人工保护区并增量更新全书索引。",
+      "module": "workflows",
+      "evidence": "workflows/doc.md:1"
+    },
+    {
+      "kind": "hook",
+      "module": "workflows",
+      "name": "ql:loop-host init (workflows/init.md)",
+      "feature": "maintenance-doc-governance",
+      "evidence": "workflows/init.md:1",
+      "summary": "AGENTS.md 全局管控双层生成规程(points: init:pre, init:post),仅首次由 AI 补齐手写区概述,管理块统一交由 scripts/agents.mjs 确定性渲染与 --check 漂移校验。"
+    },
+    {
+      "module": "workflows",
+      "kind": "hook",
+      "name": "ql:loop-host next (workflows/next.md)",
+      "summary": "零副作用状态感知路由规程(points: next:pre, next:post),盘点磁盘工件与 git 事实,按 17 条优先级决策表推导项目断点并推荐唯一主行动。",
+      "evidence": "workflows/next.md:1",
+      "feature": "maintenance-doc-governance"
+    },
+    {
+      "feature": "maintenance-doc-governance",
+      "summary": "插件升级工件迁移规程(points: update:pre, update:post),编排 scripts/migrate.mjs 执行 dry-run 预览、自动备份、幂等迁移与升级后人工提示转述。",
+      "kind": "hook",
+      "module": "workflows",
+      "name": "ql:loop-host update (workflows/update.md)",
+      "evidence": "workflows/update.md:1"
+    },
+    {
+      "kind": "other",
+      "module": "workflows",
+      "name": "config-schema.json (工作流运行时配置契约)",
+      "feature": "core-dev-loop",
+      "evidence": "templates/config-schema.json:1",
+      "summary": "定义 .qiling/planning/config.json 的 JSON Schema(Draft-07),约束运行模式、讨论门控、构建策略、并行度与 inline_threshold 内联阈值及安全确认开关。"
+    },
+    {
+      "kind": "cli",
+      "feature": "docs-toolchain",
+      "module": "scripts",
+      "summary": "文档树渲染与漂移检测 CLI(npm run docsmap / docsmap:check):支持 universal-manifest 跨语言渲染、旧版静态扫描、共享索引重建与只读漂移校验",
+      "name": "node scripts/docsmap.mjs [--root <dir>] [--manifest <file>] [--force] [--update-index] [--check]",
+      "evidence": "scripts/docsmap.mjs:56"
+    },
+    {
+      "name": "verifyEvidence(root, evidence, label, lineCountCache)",
+      "evidence": "scripts/docsmap-manifest.mjs:47",
+      "feature": "docs-toolchain",
+      "kind": "sdk",
+      "summary": "实盘校验单条相对路径:行号证据锚点,确保目标文件存在且行号在文件实际行数范围内",
+      "module": "scripts"
+    },
+    {
+      "module": "scripts",
+      "evidence": "scripts/docsmap-manifest.mjs:84",
+      "kind": "sdk",
+      "feature": "docs-toolchain",
+      "summary": "校验 manifest.json 的必填结构、模块依赖引用合法性以及全部模块/入口/命令/功能/API 的实盘证据锚点",
+      "name": "validateManifest(manifest, root)"
+    },
+    {
+      "evidence": "scripts/docsmap-manifest.mjs:186",
+      "kind": "sdk",
+      "summary": "基于校验通过的 manifest 确定性渲染起步章、模块依赖 Mermaid 图与各功能域章节,保留 manual 保护区并执行密钥与骨架断言",
+      "feature": "docs-toolchain",
+      "module": "scripts",
+      "name": "renderFromManifest(options)"
+    },
+    {
+      "kind": "cli",
+      "module": "scripts",
+      "evidence": "scripts/docsmap-test.mjs:28",
+      "name": "node scripts/docsmap-test.mjs",
+      "feature": "docs-toolchain",
+      "summary": "通用跨语言(Python+Go)manifest 渲染、实盘证据越界拦截、manual 保护区保留及 --check 漂移检测端到端自测 CLI(npm run docsmap:test)"
+    },
+    {
+      "name": "node scripts/chapter-render.mjs",
+      "evidence": "scripts/chapter-render.mjs:53",
+      "kind": "cli",
+      "feature": "docs-toolchain",
+      "summary": "基于 templates/openapi-spec.yaml 与示例构建报告执行端到端章节与索引渲染并运行 8 项非占位与骨架断言(npm run chapter:render)",
+      "module": "scripts"
+    },
+    {
+      "summary": "工件升级迁移引擎 CLI(npm run migrate / migrate:test):按 M1-M7 规则表幂等迁移 .qiling/planning/ 工件并自动备份,严守不触碰契约与决策",
+      "kind": "cli",
+      "feature": "artifact-migration-governance",
+      "evidence": "scripts/migrate.mjs:546",
+      "name": "node scripts/migrate.mjs [--project <path>] [--dry-run] [--check] [--self-test]",
+      "module": "scripts"
+    },
+    {
+      "module": "scripts",
+      "kind": "cli",
+      "name": "node scripts/agents.mjs [--root <dir>] [--out <file>] [--check] [--dry-run] [--self-test]",
+      "summary": "AGENTS.md 管控块确定性渲染器 CLI(npm run agents / agents:test):提取项目工件事实渲染管理块、保护块外手写区、校验触发表与命令清单对齐并支持漂移检测",
+      "evidence": "scripts/agents.mjs:283",
+      "feature": "artifact-migration-governance"
+    },
+    {
+      "module": "scripts",
+      "name": "node scripts/validate.mjs",
+      "summary": "插件仓库全量骨架校验 CLI(npm run validate):检查五处版本号、CHANGELOG、commands/skills/workflows/agents/templates 一致性、文档目录树与 MCP/UI 组件完整性",
+      "feature": "plugin-validation-ui-build",
+      "kind": "cli",
+      "evidence": "scripts/validate.mjs:45"
+    },
+    {
+      "name": "node scripts/flow-verify.mjs",
+      "evidence": "scripts/flow-verify.mjs:40",
+      "module": "scripts",
+      "kind": "cli",
+      "summary": "在隔离沙盒模拟 ql-design→ql-build→ql-deliver→ql-doc 流程并断言插件仓 workflows/templates/agents/skills 真实文件非空(npm run verify:flow)",
+      "feature": "plugin-validation-ui-build"
+    },
+    {
+      "evidence": "scripts/jsonschema-check.mjs:13",
+      "kind": "cli",
+      "summary": "零依赖 JSON Schema Draft-07 校验器 CLI(npm run verify:schema),支持 type/enum/required/properties/minimum/maximum/items 校验",
+      "module": "scripts",
+      "feature": "plugin-validation-ui-build",
+      "name": "node scripts/jsonschema-check.mjs <schema.json> <data.json>"
+    },
+    {
+      "module": "scripts",
+      "evidence": "scripts/build-panel.mjs:59",
+      "kind": "cli",
+      "feature": "plugin-validation-ui-build",
+      "summary": "单文件 UI 面板组装器 CLI(npm run build:ui):将 CSS、JS 与 vendored mermaid.min.js 转义内联生成 ui/panel.html 与 ui/docs.html,并支持产出本地调试目录",
+      "name": "node scripts/build-panel.mjs [--data <json>] [--docs-data <json>]"
+    },
+    {
+      "kind": "cli",
+      "evidence": "scripts/ui-smoke.mjs:19",
+      "name": "node scripts/ui-smoke.mjs",
+      "feature": "plugin-validation-ui-build",
+      "summary": "UI 面板端到端冒烟测试 CLI(npm run verify:ui):拉起 mcp/server.mjs 走 stdio JSON-RPC,断言契约面板与文档面板的工具、资源与数据契约全链路可用",
+      "module": "scripts"
+    },
+    {
+      "evidence": "scripts/convertClaudeAgentToZcodeAgent.mjs:18",
+      "name": "node scripts/convertClaudeAgentToZcodeAgent.mjs <agentFile>",
+      "module": "scripts",
+      "summary": "按 capability.json artifactLayout 校验 Claude Agent frontmatter 并注入 <system-prompt> 转换为 Zcode Agent 格式",
+      "feature": "plugin-validation-ui-build",
+      "kind": "cli"
+    },
+    {
+      "kind": "cli",
+      "module": "scripts",
+      "summary": "按 capability.json artifactLayout 将 Claude 命令文件注入 <runtime_note> 转换为 skills/<name>/SKILL.md 格式",
+      "feature": "plugin-validation-ui-build",
+      "evidence": "scripts/convertClaudeCommandToClaudeSkill.mjs:19",
+      "name": "node scripts/convertClaudeCommandToClaudeSkill.mjs <commandFile>"
+    },
+    {
+      "feature": "plugin-validation-ui-build",
+      "name": "node scripts/rename.mjs",
+      "summary": "批量将仓库文件中残留的历史 zgsd 命名标记替换为 ql 命名体系的维护 CLI(npm run rename)",
+      "evidence": "scripts/rename.mjs:69",
+      "kind": "cli",
+      "module": "scripts"
+    },
+    {
+      "kind": "rpc",
+      "name": "ql_design_panel",
+      "feature": "design-panel-surface",
+      "module": "mcp",
+      "evidence": "mcp/server.mjs:501",
+      "summary": "打开器灵契约/流程图交互面板(通过 _meta.ui 绑定 ui://qiling/panel.html 与 design surface),返回端点数、流程图数、契约版本与项目状态摘要。"
+    },
+    {
+      "name": "ql_panel_data",
+      "evidence": "mcp/server.mjs:519",
+      "kind": "rpc",
+      "module": "mcp",
+      "summary": "读取当前工作区实时解析的契约端点、组件 Schema、Mermaid 流程图与 STATE.md 状态 JSON,作为资源读取失败时的 64KiB 兜底数据通道。",
+      "feature": "design-panel-surface"
+    },
+    {
+      "name": "ql_docs_panel",
+      "kind": "rpc",
+      "evidence": "mcp/server.mjs:534",
+      "summary": "打开器灵三栏可视化文档面板(通过 _meta.ui 绑定 ui://qiling/docs.html 与 docs surface),返回项目书标题、章节数、篇目数与 Mermaid 图块统计摘要。",
+      "module": "mcp",
+      "feature": "docs-panel-surface"
+    },
+    {
+      "name": "ql_docs_data",
+      "summary": "读取当前工作区文档树结构化 JSON(索引、篇目、章节正文与标题树),当体积超过 60000 字节时自动截断正文以适配 64KiB structuredContent 上限。",
+      "evidence": "mcp/server.mjs:551",
+      "kind": "rpc",
+      "feature": "docs-panel-surface",
+      "module": "mcp"
+    },
+    {
+      "name": "ui://qiling/panel.html",
+      "kind": "rpc",
+      "evidence": "mcp/server.mjs:415",
+      "feature": "design-panel-surface",
+      "module": "mcp",
+      "summary": "MCP App 页面资源(mimeType 为 text/html;profile=mcp-app),分发内联 CSS/JS 与 Mermaid 的单文件契约/流程图交互面板 ui/panel.html。"
+    },
+    {
+      "module": "mcp",
+      "feature": "design-panel-surface",
+      "kind": "rpc",
+      "summary": "MCP 数据资源(application/json),每次读取实时解析 .qiling/planning/ 工件并返回完整契约、流程图与状态 JSON(8MiB 主通道)。",
+      "name": "ql://panel/data.json",
+      "evidence": "mcp/server.mjs:416"
+    },
+    {
+      "module": "mcp",
+      "feature": "docs-panel-surface",
+      "evidence": "mcp/server.mjs:417",
+      "name": "ui://qiling/docs.html",
+      "kind": "rpc",
+      "summary": "MCP App 页面资源(mimeType 为 text/html;profile=mcp-app),分发内联自写 Markdown 渲染器与 Mermaid 的单文件三栏文档交互面板 ui/docs.html。"
+    },
+    {
+      "module": "mcp",
+      "evidence": "mcp/server.mjs:418",
+      "summary": "MCP 数据资源(application/json),每次读取实时扫描 .qiling/docs/ 文档树并返回完整索引、章节 frontmatter、正文与标题树 JSON。",
+      "kind": "rpc",
+      "name": "ql://docs/data.json",
+      "feature": "docs-panel-surface"
+    },
+    {
+      "name": "MCP JSON-RPC 2.0 分发(initialize / ping / tools/* / resources/*)",
+      "kind": "rpc",
+      "evidence": "mcp/server.mjs:606",
+      "module": "mcp",
+      "feature": "mcp-stdio-server",
+      "summary": "基于 stdio 按行处理 MCP JSON-RPC 2.0 请求与 notifications/initialized 通知,声明 tools 与 resources 能力并统一调度工具与资源读取。"
+    },
+    {
+      "kind": "cli",
+      "feature": "mcp-stdio-server",
+      "name": "node mcp/server.mjs",
+      "summary": "qiling-ui MCP stdio 服务端命令行启动入口,由 .zcode-plugin/plugin.json 注册并接收 ZCODE_WORKSPACE_ROOT 定位目标工作区。",
+      "evidence": "mcp/server.mjs:670",
+      "module": "mcp"
+    }
+  ],
+  "not_detected": []
+}
