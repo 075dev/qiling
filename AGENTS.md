@@ -14,7 +14,7 @@
 
 <!-- ql:managed:start -->
 
-## 器灵工作流管控(QiLing Workflow v0.31.1)
+## 器灵工作流管控(QiLing Workflow v0.33.0)
 
 > 本块由器灵从项目工件自动渲染(`<!-- ql:managed:start/end -->` 之间),请勿手改;
 > 更新方式:重跑 `/ql-init` 或 `node <插件>/scripts/agents.mjs`。块外是你的手写区,器灵永不修改。
@@ -51,12 +51,12 @@
 
 ### 契约与决策(改行为前必读)
 
-- 契约:`.qiling/planning/context/openapi.yaml` v1.5.1(33 端点)——改端点先改契约
+- 契约:`.qiling/planning/context/openapi.yaml` v1.7.0(33 端点)——改端点先改契约
 - 决策账本:`.qiling/planning/context/decisions.md`(append-only;推翻旧决策须走"取代 D-N"流程)
 
 ### 当前位置(快照,提取自 STATE.md)
 
-- 状态:shipped · 阶段:1 · 最近活动:anemic-fix completed(贫血行为检测正则修复:TS 无修饰符方法+返回类型注解 (canCancel(): boolean {)与 constructor 未被识别为行为,导致实体有行为仍误报 anemic warning;补构造函数/getter/setter 形态并加 3 项回归断言; 契约 1.5.1 / 33 端点)
+- 状态:shipped · 阶段:1 · 最近活动:ddd-discussion completed(/ql-ddd 升级为 DDD 改造讨论会:DDD 是架构级变更必须反复 探讨,一次拍板定终身被禁止(D26 取代 D25 的四选一);体检解读后经确认进入逐主题 讨论会——子域分类/限界上下文与目标结构(推面板看图)/通用语言表/聚合边界/改造 路线图,每主题确认收敛才进下一个,用户有异议即回退重谈;产出冻结《DDD 改造蓝图》 (context/ddd-blueprint.md,draft→frozen,复检与修订记录 append-only,支持跨会话 续作);蓝图冻结是唯一拍板点,冻结时才写 config 偏好;按路线图分步路由 /ql-replace, 每步落地后复检对照蓝图验收;契约 1.7.0 / 33 端点,决策 D26)
 - 文档树:`.qiling/docs/`(16 章 / 5 篇)——ZCode 中说"打开文档面板"即可视化阅读
 - 位置推导:`/ql-next`(只读零副作用)
 

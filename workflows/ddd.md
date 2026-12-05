@@ -2,8 +2,8 @@
 step: ddd
 points: ddd:pre, ddd:post
 agent-roles: ql-reviewer(可选,方案复核)
-produces: .qiling/scan/ddd-report.json, .qiling/docs/chapters/chapter-NN-ddd-audit.md, .qiling/scan/ddd-refactor-plan.md
-consumes: .qiling/scan/manifest.json, 模块源码, .qiling/planning/config.json(可选)
+produces: .qiling/scan/ddd-report.json, .qiling/docs/chapters/chapter-NN-ddd-audit.md, .qiling/scan/ddd-refactor-plan.md, .qiling/planning/context/ddd-blueprint.md(讨论会冻结), config.json 的 ddd 段(蓝图冻结时)
+consumes: .qiling/scan/manifest.json, 模块源码, .qiling/planning/config.json(可选), .qiling/planning/context/ddd-blueprint.md(存在时续会/复检)
 -->
 
 <purpose>
@@ -111,23 +111,81 @@ node <插件路径>/scripts/ddd-review.mjs --root . [--dimensions boundaries,lay
 - 机读报告：.qiling/scan/ddd-report.json
 - 审阅章节：.qiling/docs/chapters/chapter-NN-ddd-audit.md（可打开文档面板阅读）
 - 重构方案：.qiling/scan/ddd-refactor-plan.md
-
-下一步：
-- 需要落地改造 → 按方案走 /ql-add 或 /ql-replace
-- 只想先看结构全景 → /ql-scan（文档树）或打开文档面板
-- 契约层面的边界问题 → /ql-design 重审
 ```
+
+## 步骤 3.5: DDD 改造讨论会(决策 D25/D26——DDD 是架构级变更,必须反复探讨才能收敛)
+
+**这一步是 `/ql-ddd` 与"跑一个脚本"的区别所在。** DDD 改造是**整个设计结构的变更**——限界上下文怎么划、核心域是什么、聚合边界在哪、按什么路线迁移,每一个都是需要与用户反复讨论才能收敛的架构决策,**绝不允许一次拍板定终身**。因此本步骤是一个**多主题讨论会**(借鉴 `/ql-design` 的讨论驱动模式),讨论产出冻结为《DDD 改造蓝图》(`templates/ddd-blueprint.md`),蓝图再驱动分步落地。
+
+### 3.5a 报告解读(讨论会的开场,把 findings 翻译成业务语言)
+
+逐条向用户解读主要问题(按严重度取前 3-5 条),每条用三句话讲清:
+
+1. **这意味着什么** —— 用 DDD 概念 + 项目语境解释(例:"订单逻辑写在 `OrderService` 而不是 `Order` 里,意味着改规则时你要翻两个文件,而且 `Order` 自己不知道自己的业务约束")
+2. **为什么是问题** —— 不修的后果(变更散落、回归风险、新人上手成本)
+3. **修的方向** —— 大致属于哪类改造(上下文重划 / 分层矫正 / 聚合收束 / 术语统一)
+
+涉及核心概念时给一句话教学(聚合根=唯一收束出入口;限界上下文=同一概念只在该边界内有一个模型;贫血=实体只有数据没有行为;核心域=业务差异化所在)。
+
+### 3.5b 进入讨论会(先问意图,不强推)
+
+解读后用 `AskUserQuestion` 询问:
+
+- **进入 DDD 改造讨论会**(推荐项,当病灶含 critical/结构性问题) → 初始化 `.qiling/planning/context/ddd-blueprint.md`(从 `templates/ddd-blueprint.md` 复制,填入体检基线,status=draft),逐主题讨论(见 3.5c)
+- **仅新增按 DDD**(存量不动,改动成本低时的渐进选项) → 跑一次 `--assess` 判定写 `config.json`(经用户确认),后续 `/ql-add` 自动按偏好引导;不建蓝图
+- **暂不落地** → 报告留档,不写 config,建议择期重跑对比
+
+**Never-Ask 降级:** `AskUserQuestion` 不可用/被拒时,不建蓝图、不代写 config——报告与建议留档,待用户明确指示。
+
+### 3.5c 逐主题讨论(多轮收敛,每主题至少一轮确认,允许反复)
+
+按以下顺序逐主题讨论。**每个主题的产出实时写入蓝图对应章节(draft 状态),每个主题结束都必须用 `AskUserQuestion` 确认收敛后才进下一主题;用户对任一主题说"再想想/有异议"时,回到该主题重新讨论——讨论会没有时间表,只有收敛**。涉及结构方案对比时,把候选方案写入蓝图并用 Mermaid 画出来,调 `ql_design_panel({ tab: "draft" })` 推面板看图拍板(可视化讨论伴侣,D15)。
+
+| 主题 | 讨论问题 | 蓝图落点 | 收敛判据 |
+|------|----------|----------|----------|
+| **T1 子域分类** | 哪些是核心域(业务差异化在哪)?哪些支撑?哪些可以直接买现成? | 第二章 | 每个子域都有分类与理由;通用域明确"买"的方案 |
+| **T2 限界上下文与目标结构** | 目标结构长什么样?拆几个上下文?上下文之间靠什么协作(事件/防腐层)? | 第三章(含 Mermaid) | 用户看图确认上下文划分;每条协作关系有明确机制 |
+| **T3 通用语言** | 核心概念定什么名?现有同义词怎么收敛? | 第四章 | 术语表覆盖核心概念;每个概念只有一个名字 |
+| **T4 聚合边界** | 每个上下文里,哪些对象独立生命周期?不变式是什么?聚合根是谁? | 第五章 | 每个聚合有根、有不变式清单;跨聚合协作方式明确 |
+| **T5 改造策略与路线图** | 按什么顺序改?先建新结构再迁移还是绞杀者模式?每步怎么验收、怎么回滚? | 第六章 | 每步可独立验证、可回滚;标注 /ql-add 或 /ql-replace |
+
+**讨论纪律:**
+- 业务语义问题(核心域是什么、上下文怎么分)由用户主导,AI 提供选项与结构化建议,**不替用户判断业务**
+- 技术问题(防腐层选型、事件机制)AI 给方案与取舍,用户确认
+- 讨论可以跨多个会话进行:蓝图 status=draft 落盘后,下次跑 `/ql-ddd` 检测到未冻结蓝图时**自动续会**(从最后一个未收敛主题继续),不从零开始
+- `ql-reviewer` 可选:对蓝图做独立复核(上下文划分是否对症、路线图是否可执行)
+
+### 3.5d 蓝图冻结(收敛后的唯一拍板点)
+
+五个主题全部收敛后,`AskUserQuestion` 最终确认冻结:
+
+- 冻结 → 蓝图 `status=frozen`;**此时才写** `config.json`:`ddd.enabled=true` + `ddd.mode`(按蓝图子域投入档位) + `ddd.scope="ddd-blueprint"` + 蓝图路径;给出路线图第 1 步的**具体派发指令**(跑 `/ql-replace <目标>`,任务卡 = 蓝图第 1 步)
+- 用户要求再改 → 回到对应主题继续讨论(回 3.5c)
+- **config 写入只发生在冻结时刻**——讨论中不写,避免半成品决策泄漏到 build/review
+
+### 3.5e 落地与复检循环(蓝图驱动,跨会话渐进)
+
+- 每步落地(用户跑 `/ql-replace` / `/ql-add`)后重跑 `/ql-ddd`:脚本产出报告后,AI **对照蓝图**核对该步验收标准,把复检结果追加到蓝图附录 A(append-only)
+- 达标 → 路线图该步骤 `done`,自动给出下一步派发指令
+- 不达标 → 分析原因;是实施问题则建议修复;是设计问题则**回到讨论会修订蓝图**(附录 B 追加修订记录),蓝图版本演进
+- 全部步骤 `done` 且复检达标 → 归档蓝图;`config.json` 的 `ddd.scope` 更新为已完成的上下文范围
+
+### 3.5f 边界纪律
+
+- 讨论会**只写蓝图与 config(冻结时)**,不改业务代码;落地永远路由到 `/ql-add` / `/ql-replace` / `/ql-design`,本命令不亲自派发 worker
+- 蓝图是**用户内容**:冻结后 AI 只能经附录 B 追加修订,不得静默改写已达成的决策
+- 用户任何时候喊停,尊重并保存 draft,下次续会;不追问第二次
 
 ## 步骤 4: 更新 STATE（可选）
 
 若 `.qiling/planning/STATE.md` 存在，可在备注追加一行审阅记录（**不改变 `status` 与 `current_phase`**——审阅是只读旁路）：
 
 ```text
-- [YYYY-MM-DD] ddd-audit: 综合 <score>/100（等级 <grade>），问题 <n> 条（critical <n>）
+- [YYYY-MM-DD] ddd-audit: 综合 <score>/100（等级 <grade>），问题 <n> 条（critical <n>）；蓝图 <路径/status>
 ```
 
 ## 复核闭环
 
-改造落地后重跑本工作流，对比 `total_score` 与 `severity_counts` 变化，确认结构健康度真实提升而非仅移动了问题位置。
+每步改造落地后重跑本工作流：报告产出后**对照蓝图**核对验收标准，复检记录追加到蓝图附录 A；分数不升反降时必须写明原因与蓝图修订意向——确认结构健康度真实提升而非仅移动了问题位置。
 
 </process>

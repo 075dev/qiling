@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-04T12:43:17.102Z",
+  "generated_at": "2026-12-05T04:28:43.874Z",
   "project": {
     "name": "器灵 Zcode 工作流插件(@qiling/zcode-workflow)",
     "slug": "qiling",
@@ -67,7 +67,9 @@
         "domainService": 1,
         "repository": 1,
         "domainEvent": 1,
-        "scannedFiles": 21
+        "scannedFiles": 21,
+        "entityFiles": 0,
+        "entityFilesWithBehavior": 0
       },
       "unverified": []
     },

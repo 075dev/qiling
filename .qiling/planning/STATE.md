@@ -1,15 +1,18 @@
 ---
 ql_state_version: '1.0'
-ql_version: '0.31.1'
+ql_version: '0.33.0'
 current_phase: 1
 status: shipped
 api_endpoints_count: 33
 event_messages_count: 7(+agents.synced,+change.staged)
 last_activity: >-
-  anemic-fix completed(贫血行为检测正则修复:TS 无修饰符方法+返回类型注解
-  (canCancel(): boolean {)与 constructor 未被识别为行为,导致实体有行为仍误报
-  anemic warning;补构造函数/getter/setter 形态并加 3 项回归断言;
-  契约 1.5.1 / 33 端点)
+  ddd-discussion completed(/ql-ddd 升级为 DDD 改造讨论会:DDD 是架构级变更必须反复
+  探讨,一次拍板定终身被禁止(D26 取代 D25 的四选一);体检解读后经确认进入逐主题
+  讨论会——子域分类/限界上下文与目标结构(推面板看图)/通用语言表/聚合边界/改造
+  路线图,每主题确认收敛才进下一个,用户有异议即回退重谈;产出冻结《DDD 改造蓝图》
+  (context/ddd-blueprint.md,draft→frozen,复检与修订记录 append-only,支持跨会话
+  续作);蓝图冻结是唯一拍板点,冻结时才写 config 偏好;按路线图分步路由 /ql-replace,
+  每步落地后复检对照蓝图验收;契约 1.7.0 / 33 端点,决策 D26)
 work_branch: ql/phase-1-spec-as-is-baseline
 base_sha: cc77cf49861d7d762bce7653463b953fd10337cf
 implementation_baseline: brownfield(spec-as-is,D4)
@@ -29,6 +32,8 @@ waves_executed: 0(内联单轮)
 阶段: 1(add-001 → add-003 均 shipped → fix-001 shipped,0.25.1 修复轮 → 0.26.0 发版 → add-008 DDD 结构审阅,0.27.0 → add-009 动态工作流接入 ZCode 发现机制,D21)→ 下一步:按需发版/推送;后续改进候选(契约 linter verify:contract / 多任务在途状态机 / 宿主 hooks 自动校验)见 CHANGELOG 0.25.1 留档
 
 bugfix-002(2026-12-05):动态工作流 7 套模板占位符守卫补 `: string` 注解,修复渲染后 TS2367 编译失败(saved 调用不可用而 `--check` 无漂移的静默缺陷);`install-workflows.mjs` 自测新增全模板回归锁定断言。
+
+ddd-audit(2026-12-05):综合 90/100(等级 A),问题 1 条(critical 0);唯一 finding 为 info 级 no-layer-structure(插件形态非 DDD 分层应用,属预期);unverified:依赖方向检查未执行;方案见 .qiling/scan/ddd-refactor-plan.md。
 
 ## Clarity Breakdown(冻结门评分,2026-09-20)
 

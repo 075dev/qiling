@@ -85,7 +85,7 @@
 ## 目录结构
 
 ```
-qiling/(器灵 v0.31.1)
+qiling/(器灵 v0.33.0)
 ├── commands/                          # 12 个命令入口
 │   ├── ql-scan.md                     # 扫描代码 → 文档树
 │   ├── ql-design.md                   # 定方案(契约 + 流程图)
@@ -131,6 +131,7 @@ qiling/(器灵 v0.31.1)
 │   ├── bugfix-report.md               # Bug 修复报告
 │   ├── chapter.md / chapter-index.md  # 章节留档
 │   ├── config.json / config-schema.json
+│   ├── ddd-blueprint.md               # DDD 改造蓝图(讨论会冻结制:子域/上下文/语言表/聚合/路线图/复检记录)
 │   └── workflows/                     # ZCode Dynamic Workflow 模板(ql-scan / ql-build / ql-deliver / ql-add / ql-replace / ql-fix / ql-ddd)
 ├── .zcode-plugin/                # Zcode 插件市场元数据
 │   ├── plugin.json
