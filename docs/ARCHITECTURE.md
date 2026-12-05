@@ -85,7 +85,7 @@
 ## 目录结构
 
 ```
-qiling/(器灵 v0.31.0)
+qiling/(器灵 v0.31.1)
 ├── commands/                          # 12 个命令入口
 │   ├── ql-scan.md                     # 扫描代码 → 文档树
 │   ├── ql-design.md                   # 定方案(契约 + 流程图)

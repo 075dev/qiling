@@ -1,16 +1,15 @@
 ---
 ql_state_version: '1.0'
-ql_version: '0.31.0'
+ql_version: '0.31.1'
 current_phase: 1
 status: shipped
 api_endpoints_count: 33
 event_messages_count: 7(+agents.synced,+change.staged)
 last_activity: >-
-  ddd-two-axis completed(DDD 判定重构为两轴三档:ddd-review.mjs --assess 从复杂度单轴
-  重构为 领域化 domain × 收束需要 entry 两轴,verdict 三档 full/light/avoid 对齐子域
-  理论,config.json 的 ddd 段新增 mode;design 追问补独立生命周期判据与值对象优先;
-  build 约束补 Vernon 两条按 mode 分档;review/reviewer 同步分档;审阅器贫血判定升级为
-  行为封装视角;契约 1.5.0 / 33 端点,决策 D24)
+  anemic-fix completed(贫血行为检测正则修复:TS 无修饰符方法+返回类型注解
+  (canCancel(): boolean {)与 constructor 未被识别为行为,导致实体有行为仍误报
+  anemic warning;补构造函数/getter/setter 形态并加 3 项回归断言;
+  契约 1.5.1 / 33 端点)
 work_branch: ql/phase-1-spec-as-is-baseline
 base_sha: cc77cf49861d7d762bce7653463b953fd10337cf
 implementation_baseline: brownfield(spec-as-is,D4)

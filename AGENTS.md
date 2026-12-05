@@ -14,7 +14,7 @@
 
 <!-- ql:managed:start -->
 
-## 器灵工作流管控(QiLing Workflow v0.31.0)
+## 器灵工作流管控(QiLing Workflow v0.31.1)
 
 > 本块由器灵从项目工件自动渲染(`<!-- ql:managed:start/end -->` 之间),请勿手改;
 > 更新方式:重跑 `/ql-init` 或 `node <插件>/scripts/agents.mjs`。块外是你的手写区,器灵永不修改。
@@ -51,12 +51,12 @@
 
 ### 契约与决策(改行为前必读)
 
-- 契约:`.qiling/planning/context/openapi.yaml` v1.5.0(33 端点)——改端点先改契约
+- 契约:`.qiling/planning/context/openapi.yaml` v1.5.1(33 端点)——改端点先改契约
 - 决策账本:`.qiling/planning/context/decisions.md`(append-only;推翻旧决策须走"取代 D-N"流程)
 
 ### 当前位置(快照,提取自 STATE.md)
 
-- 状态:shipped · 阶段:1 · 最近活动:ddd-two-axis completed(DDD 判定重构为两轴三档:ddd-review.mjs --assess 从复杂度单轴 重构为 领域化 domain × 收束需要 entry 两轴,verdict 三档 full/light/avoid 对齐子域 理论,config.json 的 ddd 段新增 mode;design 追问补独立生命周期判据与值对象优先; build 约束补 Vernon 两条按 mode 分档;review/reviewer 同步分档;审阅器贫血判定升级为 行为封装视角;契约 1.5.0 / 33 端点,决策 D24)
+- 状态:shipped · 阶段:1 · 最近活动:anemic-fix completed(贫血行为检测正则修复:TS 无修饰符方法+返回类型注解 (canCancel(): boolean {)与 constructor 未被识别为行为,导致实体有行为仍误报 anemic warning;补构造函数/getter/setter 形态并加 3 项回归断言; 契约 1.5.1 / 33 端点)
 - 文档树:`.qiling/docs/`(16 章 / 5 篇)——ZCode 中说"打开文档面板"即可视化阅读
 - 位置推导:`/ql-next`(只读零副作用)
 

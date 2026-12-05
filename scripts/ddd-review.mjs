@@ -367,9 +367,11 @@ function checkTactical(root, manifest) {
   const ENTITY_NAME_RE = /(entity|实体)/i;
   // 各语言的方法定义形态(保守起见只认"实体类内部"的行为)
   const BEHAVIOR_RES = [
-    /(?:public|private|protected|internal)\s+(?:async\s+)?[A-Za-z_<>\[\], ]+\s+\w+\s*\(/, // TS/Java/C#
+    /(?:public|private|protected|internal|static)\s+(?:async\s+)?[\w<>\[\], |]+\s+\w+\s*\(/, // TS/Java/C# 带修饰符的方法
     /(?:def|fn|func)\s+\w+\s*\(/, // Python/Rust/Go
-    /^\s*(?:async\s+)?\w+\s*\([^)]*\)\s*\{/m, // JS 对象方法简写
+    // TS/JS 无修饰符方法(含返回类型注解):canCancel(): boolean { / calc() { / constructor(id: string) {
+    // 参数与返回类型部分排除 ; 与 { ,防止跨语句误匹配;控制流(if/for)出现在实体内也算有逻辑
+    /(?:^|\n)\s*(?:async\s+)?(?:get\s+|set\s+)?[A-Za-z_$][\w$]*\s*\([^;{]*\)\s*(?::\s*[^{;]+)?\s*\{/m,
   ];
 
   for (const abs of uniqueFiles) {
@@ -1013,6 +1015,43 @@ function runSelfTest() {
     assert(res3.audit_path === res.audit_path, `重复审阅应覆写同一章,实际 ${basename(res3.audit_path)} vs ${basename(res.audit_path)}`);
     const auditCount = readdirSync(join(sandbox, '.qiling', 'docs', 'chapters')).filter((f) => /ddd-audit\.md$/.test(f)).length;
     assert(auditCount === 1, `chapters/ 下应只有 1 个审阅章,实际 ${auditCount}`);
+
+    // ---- 行为封装检测(D24):TS 无修饰符方法必须被识别为行为 ----
+    // 回归锁定:canCancel(): boolean { 这种最常见 TS 方法形态(无修饰符+返回类型注解)
+    // 曾因正则只认修饰符开头而漏检,导致实体有行为仍被误报 anemic warning。
+    const sandbox2 = mkdtempSync(join(tmpdir(), 'ql-ddd-behavior-test-'));
+    try {
+      mkdirSync(join(sandbox2, '.qiling', 'scan'), { recursive: true });
+      mkdirSync(join(sandbox2, 'src', 'domain', 'a'), { recursive: true });
+      mkdirSync(join(sandbox2, 'src', 'domain', 'b'), { recursive: true });
+      // 文件 1:无修饰符方法 + 返回类型注解 + 构造函数(全部是真实项目最常见形态)
+      writeFileSync(join(sandbox2, 'src', 'domain', 'a', 'OrderEntity.ts'),
+        'export class Order {\n  id: string;\n  status: string;\n  canCancel(): boolean { return this.status === "pending"; }\n  constructor(id: string) { this.id = id; }\n}\n', 'utf8');
+      // 文件 2/3:纯数据袋
+      writeFileSync(join(sandbox2, 'src', 'domain', 'b', 'UserEntity.ts'),
+        'export class UserEntity { id: string; name: string; }\n', 'utf8');
+      writeFileSync(join(sandbox2, 'src', 'domain', 'b', 'ItemEntity.ts'),
+        'export class ItemEntity { orderId: string; qty: number; }\n', 'utf8');
+      writeFileSync(join(sandbox2, '.qiling', 'scan', 'manifest.json'), JSON.stringify({
+        schema_version: '1.0', project: { name: 'beh' },
+        modules: [
+          { id: 'da', name: '域A', path: 'src/domain/a', responsibility: '订单实体', depends_on: [] },
+          { id: 'db', name: '域B', path: 'src/domain/b', responsibility: '用户与条目实体', depends_on: [] },
+        ], features: [], apis: [],
+      }), 'utf8');
+      const behRes = runDddReview({ root: sandbox2 });
+      const behReport = JSON.parse(readFileSync(behRes.report_path, 'utf8'));
+      const behStats = behReport.dimension_stats.find((d) => d.dimension === 'tactical').stats;
+      assert(behStats.entityFilesWithBehavior === 1,
+        `TS 无修饰符方法+返回类型注解必须被识别为行为(期望 entityFilesWithBehavior=1,实际 ${behStats.entityFilesWithBehavior})`);
+      const behAnemic = behReport.findings.filter((f) => f.rule === 'anemic-domain');
+      assert(behAnemic.length === 1 && behAnemic[0].severity === 'info',
+        `1/3 实体有行为时应降级为 info(实际 ${behAnemic.length ? behAnemic[0].severity : '无 anemic 发现'})`);
+      assert(!behAnemic[0].where.includes('OrderEntity'),
+        '有行为的实体文件不得被点名(where 应只含数据袋文件)');
+    } finally {
+      rmSync(sandbox2, { recursive: true, force: true });
+    }
 
     // 维度限定
     const res2 = runDddReview({ root: sandbox, dimensions: ['layering'] });
