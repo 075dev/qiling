@@ -14,7 +14,7 @@
 
 <!-- ql:managed:start -->
 
-## 器灵工作流管控(QiLing Workflow v0.34.0)
+## 器灵工作流管控(QiLing Workflow v0.35.0)
 
 > 本块由器灵从项目工件自动渲染(`<!-- ql:managed:start/end -->` 之间),请勿手改;
 > 更新方式:重跑 `/ql-init` 或 `node <插件>/scripts/agents.mjs`。块外是你的手写区,器灵永不修改。
@@ -51,12 +51,12 @@
 
 ### 契约与决策(改行为前必读)
 
-- 契约:`.qiling/planning/context/openapi.yaml` v1.8.0(33 端点)——改端点先改契约
+- 契约:`.qiling/planning/context/openapi.yaml` v1.9.0(33 端点)——改端点先改契约
 - 决策账本:`.qiling/planning/context/decisions.md`(append-only;推翻旧决策须走"取代 D-N"流程)
 
 ### 当前位置(快照,提取自 STATE.md)
 
-- 状态:shipped · 阶段:1 · 最近活动:refresh-clarified completed(--refresh 语义增强(D27):输出加插件根与版本 before→after 并澄清「工作流文件未改动」是稳定入口设计使然(真正更新的是 root.json 指向); refresh 内置模板内容漂移检测与自动补投,消除 root.json 新/模板旧的半更新状态; 提示多插件副本共存时指向跟随实际在用那份;契约 1.8.0 / 33 端点,决策 D27)
+- 状态:shipped · 阶段:1 · 最近活动:ddd-blueprint-executed completed(本项目 DDD 化改造完成:/ql-ddd 讨论会(D26)五主题收敛 冻结《DDD 改造蓝图》(context/ddd-blueprint.md,T1 核心域=讨论驱动流程引擎/T2 物理拆 scripts/ 六上下文子目录+验证器独立/T3 通用语言 12 条[工作流两词分离]/T4 脚本即仓储 6 聚合/T5 五步路线图);路线图 1-5 全部落地——验证器归位 verify/ 引擎归位 engine/ 其余四上下文归位,契约+目录树同步,ddd-review 分层词表扩展六层兜底识别;复检 100/100 (layering 60→100);契约 1.9.0 / 33 端点,决策按蓝图执行)
 - 文档树:`.qiling/docs/`(16 章 / 5 篇)——ZCode 中说"打开文档面板"即可视化阅读
 - 位置推导:`/ql-next`(只读零副作用)
 

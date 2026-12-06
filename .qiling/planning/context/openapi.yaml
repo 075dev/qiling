@@ -88,7 +88,7 @@
 openapi: 3.1.0
 info:
   title: 器灵 Zcode 工作流插件(qiling)
-  version: 1.8.0
+  version: 1.9.0
   description: |
     非 HTTP 项目,契约字段按转译表理解(workflows/design.md 步骤 3)。
 
@@ -483,7 +483,7 @@ paths:
       tags: [scripts]
       summary: 文档树渲染与校验引擎(/ql-scan 的确定性内核)
       description: |
-        node scripts/docsmap.mjs —— 优先消费 `--manifest <file>`(或默认 `<root>/.qiling/scan/manifest.json`)
+        node scripts/docs/docsmap.mjs —— 优先消费 `--manifest <file>`(或默认 `<root>/.qiling/scan/manifest.json`)
         完成通用项目文档树确定性渲染与实盘证据校验(文件存在性与行号范围校验、起步章 + 功能/模块章、
         模块依赖 Mermaid 图、API 清单、共享索引 `.qiling/docs/README.md`、manual 块保留、密钥扫描与断言门控);
         `--update-index` 只刷新索引;`--check` 只读漂移检测(发版自检链用)。
@@ -542,7 +542,7 @@ paths:
       tags: [scripts]
       summary: 工件迁移引擎(/ql-update 的确定性内核)
       description: |
-        node scripts/migrate.mjs —— .planning/ 工件格式迁移;核心工件
+        node scripts/maintenance/migrate.mjs —— .planning/ 工件格式迁移;核心工件
         完整性检查(缺 STATE.md / config.json 显式警示);契约与决策永不
         触碰;--self-test 内置 17 项断言自测。
       parameters:
@@ -574,7 +574,7 @@ paths:
     post:
       tags: [scripts]
       summary: 章节渲染器(/ql-doc 的引擎,基于模板渲染章节文档)
-      description: npm run chapter:render(node scripts/chapter-render.mjs)
+      description: npm run chapter:render(node scripts/docs/chapter-render.mjs)
       responses:
         '200':
           description: 章节渲染完成(退出码 0)
@@ -588,7 +588,7 @@ paths:
       tags: [scripts]
       summary: JSON Schema 校验(config.json 对 config-schema.json)
       description: |
-        npm run verify:schema(node scripts/jsonschema-check.mjs
+        npm run verify:schema(node scripts/infra/jsonschema-check.mjs
         templates/config-schema.json templates/config.json)
       responses:
         '200':
@@ -602,7 +602,7 @@ paths:
     post:
       tags: [scripts]
       summary: 历史遗留替换(zgsd → ql 残留标记清理,一次性工具)
-      description: node scripts/rename.mjs —— 只做名称替换,不做结构调整。
+      description: node scripts/infra/rename.mjs —— 只做名称替换,不做结构调整。
       responses:
         '200':
           description: 替换完成(退出码 0)
@@ -615,7 +615,7 @@ paths:
       tags: [scripts]
       summary: AGENTS.md 管控块确定性渲染器(提取工件 → 渲染管理块 → 合并落盘)
       description: |
-        node scripts/agents.mjs [--root <dir>] [--check] [--dry-run]
+        node scripts/maintenance/agents.mjs [--root <dir>] [--check] [--dry-run]
         [--out <file>] [--self-test] —— 从宪法/契约/STATE/章节索引/
         目标 package.json 提取事实,渲染 ql:managed 管理块,合并进
         <root>/AGENTS.md;管理块外内容原样保留;幂等(内容未变不落盘,
@@ -637,7 +637,7 @@ paths:
       tags: [scripts]
       summary: 构建前确定性预编译(契约解析 → 依赖波次 → 单任务切片 briefs)
       description: |
-        node scripts/build-prep.mjs [--root <dir>] [--out <dir>]
+        node scripts/engine/build-prep.mjs [--root <dir>] [--out <dir>]
         [--max-concurrent <N>] [--single-pass] [--json] [--self-test] ——
         零依赖确定性解析 openapi.yaml、event-flow.md、decisions.md、
         package.json 与 .qiling/scan/manifest.json(若存在),一次产出
@@ -657,7 +657,7 @@ paths:
       tags: [scripts]
       summary: 评审前确定性预打包与静态预检(过滤 diff + S3/S7 扫描 + 新鲜度校验)
       description: |
-        node scripts/review-pack.mjs [--root <dir>] [--base <sha>] [--head <sha>]
+        node scripts/engine/review-pack.mjs [--root <dir>] [--base <sha>] [--head <sha>]
         [--depth quick|standard|deep] [--round <N>] [--out <file>] [--json]
         [--self-test] —— 零依赖打包过滤锁文件/规划产物后的 commits + stat +
         diff(-U8),前置运行 S3(空 catch)/S7(占位残留)/调试与密钥正则预检,
@@ -677,7 +677,7 @@ paths:
       tags: [scripts]
       summary: 爆炸半径影响面分析(两跳依赖扫描 + certain/likely/unlikely 分级)
       description: |
-        node scripts/blast-radius.mjs --targets <目标逗号分隔> [--root <dir>]
+        node scripts/engine/blast-radius.mjs --targets <目标逗号分隔> [--root <dir>]
         [--out <file>] [--json] [--self-test] —— 零依赖跨语言源码扫描,沿符号/
         路径/re-export 追踪两跳依赖方,确定性分为 certain(直接调用/导入)、
         likely(传递/同模块消费)、unlikely(同目录或文档提及),输出必测验证
@@ -695,7 +695,7 @@ paths:
       tags: [scripts]
       summary: 增量规格草案引擎(changes/ 多任务隔离 + 冲突预览 + 交付归并主契约)
       description: |
-        node scripts/change-delta.mjs <create|list|preview|archive> [args]
+        node scripts/engine/change-delta.mjs <create|list|preview|archive> [args]
         [--root <dir>] [--json] [--self-test] —— 在 .qiling/planning/changes/<id>/
         管理增量规格草案(meta.json + proposal.md + delta.yaml),支持多需求并行
         设计与跨变更路径冲突检测,并在 /ql-deliver 交付时通过 archive 确定性
@@ -714,7 +714,7 @@ paths:
       tags: [scripts]
       summary: DDD 结构确定性审阅器(四维度检测 + 评分 + JSON/Markdown 双产出)
       description: |
-        node scripts/ddd-review.mjs [--root <dir>] [--manifest <path>]
+        node scripts/engine/ddd-review.mjs [--root <dir>] [--manifest <path>]
         [--out-dir <dir>] [--dimensions boundaries,layering,tactical,ubiquitous]
         [--json] [--self-test] —— 零依赖消费 .qiling/scan/manifest.json 与模块源码,
         确定性检测:①限界上下文边界(技术层划分/上帝模块/伪共享内核/职责重叠)
@@ -764,7 +764,7 @@ paths:
       tags: [scripts]
       summary: ZCode 动态工作流投放器(全局 + 稳定入口,让工作流出现在宿主工作流列表)
       description: |
-        node scripts/install-workflows.mjs [--scope global|project] [--refresh]
+        node scripts/maintenance/install-workflows.mjs [--scope global|project] [--refresh]
         [--check] [--remove] [--self-test] —— 零依赖把 templates/workflows/*.dwf.ts
         投放到 ZCode 真正扫描的目录(官方 dynamic-workflows §16.5 只认
         <project>/.zcode/workflows 与 ~/.zcode/workflows,不扫描插件包 templates/,
@@ -806,7 +806,7 @@ paths:
     post:
       tags: [scripts]
       summary: 迁移引擎自测(migrate.mjs --self-test)
-      description: node scripts/migrate.mjs --self-test —— 迁移规则断言自测,不触碰真实工件。
+      description: node scripts/maintenance/migrate.mjs --self-test —— 迁移规则断言自测,不触碰真实工件。
       responses:
         '200':
           description: 断言全部通过(退出码 0)
@@ -818,7 +818,7 @@ paths:
     post:
       tags: [scripts]
       summary: 面板组装(ui 单文件构建,build-panel.mjs)
-      description: node scripts/build-panel.mjs —— 模板 + CSS/JS/mermaid 内联组装 ui/panel.html。
+      description: node scripts/panel/build-panel.mjs —— 模板 + CSS/JS/mermaid 内联组装 ui/panel.html。
       responses:
         '200':
           description: 面板产物已生成(退出码 0)

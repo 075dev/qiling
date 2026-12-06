@@ -141,11 +141,11 @@ flowchart LR
 
 | 步骤 | 目标 | 涉及范围 | 走法 | 验收标准 | 风险与回滚 | 状态 |
 |------|------|----------|------|----------|------------|------|
-| 1 | 验证器归位:建 scripts/verify/,移入 validate/flow-verify/ui-smoke/docsmap-test | 4 脚本路径 + package.json npm scripts + validate 自身文件断言 | /ql-replace | 全套自检绿;反向依赖脚本已归位 verify/ | 低(只动路径);git revert 可回滚 | pending |
-| 2 | 核心域引擎归位:建 scripts/engine/,移 5 引擎脚本 | install-workflows.mjs 转发器子路径适配(basename→相对子路径) + 7 套 .dwf.ts 模板路径 + 自测断言 | /ql-replace | workflows:test 绿;ListSavedWorkflows 7 套可见且指向子目录;转发器跨目录实测可用 | 中(转发器定位逻辑变化);独立提交可 revert | pending |
-| 3 | 其余上下文归位:建 docs/panel/maintenance/infra/,移 11 脚本 | docsmap 等 3 + build-panel + migrate 等 3 + rename/convert*/jsonschema-check 4 + 全部引用 | /ql-replace | 全套自检绿;scripts/ 根只剩 6 个子目录 | 中(引用面广,逐脚本核对) | pending |
-| 4 | 契约与文档同步:契约 /scripts/ 端点路径、README/ARCHITECTURE 目录树、章节路径、通用语言表落地(流程编排/动态工作流两词分离进文档) | openapi.yaml + README + docs/ + .qiling/docs/ 章节 | /ql-add + /ql-doc | docsmap:check 绿;文档无旧路径残留 | 低(纯文档) | pending |
-| 5 | 审阅器回馈:ddd-review.mjs 分层词表扩展识别 engine/docs/panel/maintenance/infra/verify 六层——让结构体检认识自己项目的领域分层 | scripts/engine/ddd-review.mjs + 自测断言 | /ql-add | /ql-ddd 复检 layering 不再报 no-layer-structure,综合分较 90 提升 | 低;词表可迭代 | pending |
+| 1 | 验证器归位:建 scripts/verify/,移入 validate/flow-verify/ui-smoke/docsmap-test | 4 脚本路径 + package.json npm scripts + validate 自身文件断言 | /ql-replace | 全套自检绿;反向依赖脚本已归位 verify/ | 低(只动路径);git revert 可回滚 | done |
+| 2 | 核心域引擎归位:建 scripts/engine/,移 5 引擎脚本 | install-workflows.mjs 转发器子路径适配(basename→相对子路径) + 7 套 .dwf.ts 模板路径 + 自测断言 | /ql-replace | workflows:test 绿;ListSavedWorkflows 7 套可见且指向子目录;转发器跨目录实测可用 | 中(转发器定位逻辑变化);独立提交可 revert | done |
+| 3 | 其余上下文归位:建 docs/panel/maintenance/infra/,移 11 脚本 | docsmap 等 3 + build-panel + migrate 等 3 + rename/convert*/jsonschema-check 4 + 全部引用 | /ql-replace | 全套自检绿;scripts/ 根只剩 6 个子目录 | 中(引用面广,逐脚本核对) | done |
+| 4 | 契约与文档同步:契约 /scripts/ 端点路径、README/ARCHITECTURE 目录树、章节路径、通用语言表落地(流程编排/动态工作流两词分离进文档) | openapi.yaml + README + docs/ + .qiling/docs/ 章节 | /ql-add + /ql-doc | docsmap:check 绿;文档无旧路径残留 | 低(纯文档) | done |
+| 5 | 审阅器回馈:ddd-review.mjs 分层词表扩展识别 engine/docs/panel/maintenance/infra/verify 六层——让结构体检认识自己项目的领域分层 | scripts/engine/ddd-review.mjs + 自测断言 | /ql-add | /ql-ddd 复检 layering 不再报 no-layer-structure,综合分较 90 提升 | 低;词表可迭代 | done |
 
 (T5 收敛:2026-12-06,用户确认五步路线 + 本会话连续推进)
 
@@ -155,7 +155,8 @@ flowchart LR
 
 | 日期 | 步骤 | 综合得分 | 等级 | 与基线对比 | 结论 |
 |------|------|----------|------|------------|------|
-| | | | | | |
+| 2026-12-06 | 基线体检 | 90 | A | — | 唯一 finding: no-layer-structure(layering 60) |
+| 2026-12-06 | 步骤 1-5 全部落地 | 100 | A | +10 | layering 60→100:六上下文子目录被兜底识别,三层齐备,5 个引擎文件无反向依赖;四维度满分,0 findings |
 
 ## 附录 B:蓝图修订记录(append-only)
 
@@ -163,4 +164,4 @@ flowchart LR
 
 | 日期 | 修订章节 | 原因 |
 |------|----------|------|
-| | | |
+| 2026-12-06 | 冻结 | 五主题(T1-T5)全部经用户确认收敛,冻结并开始施工 |

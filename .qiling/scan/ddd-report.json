@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-06T06:44:40.500Z",
+  "generated_at": "2026-12-06T07:10:28.826Z",
   "project": {
     "name": "器灵 Zcode 工作流插件(@qiling/zcode-workflow)",
     "slug": "qiling",
@@ -16,30 +16,21 @@
     "tactical",
     "ubiquitous"
   ],
-  "total_score": 90,
+  "total_score": 100,
   "scores": {
     "boundaries": 100,
-    "layering": 60,
+    "layering": 100,
     "tactical": 100,
     "ubiquitous": 100
   },
   "grade": "A",
-  "finding_count": 1,
+  "finding_count": 0,
   "severity_counts": {
     "critical": 0,
     "warning": 0,
-    "info": 1
+    "info": 0
   },
-  "findings": [
-    {
-      "dimension": "layering",
-      "rule": "no-layer-structure",
-      "severity": "info",
-      "where": "manifest.modules[].path",
-      "what": "未从模块路径识别出 domain / application / infrastructure 分层结构，无法评估依赖方向",
-      "suggestion": "若采用 DDD 分层架构，建议目录体现分层（如 src/domain、src/application、src/infrastructure）"
-    }
-  ],
+  "findings": [],
   "dimension_stats": [
     {
       "dimension": "boundaries",
@@ -50,12 +41,14 @@
     },
     {
       "dimension": "layering",
-      "score": 60,
-      "finding_count": 1,
-      "stats": null,
-      "unverified": [
-        "未识别分层目录，依赖方向检查未执行"
-      ]
+      "score": 100,
+      "finding_count": 0,
+      "stats": {
+        "layers": "application/domain/infrastructure",
+        "subdirs": 6,
+        "engineFilesScanned": 5
+      },
+      "unverified": []
     },
     {
       "dimension": "tactical",
@@ -81,7 +74,5 @@
       "unverified": []
     }
   ],
-  "unverified": [
-    "未识别分层目录，依赖方向检查未执行"
-  ]
+  "unverified": []
 }

@@ -1,15 +1,17 @@
 ---
 ql_state_version: '1.0'
-ql_version: '0.34.0'
+ql_version: '0.35.0'
 current_phase: 1
 status: shipped
 api_endpoints_count: 33
 event_messages_count: 7(+agents.synced,+change.staged)
 last_activity: >-
-  refresh-clarified completed(--refresh 语义增强(D27):输出加插件根与版本 before→after
-  并澄清「工作流文件未改动」是稳定入口设计使然(真正更新的是 root.json 指向);
-  refresh 内置模板内容漂移检测与自动补投,消除 root.json 新/模板旧的半更新状态;
-  提示多插件副本共存时指向跟随实际在用那份;契约 1.8.0 / 33 端点,决策 D27)
+  ddd-blueprint-executed completed(本项目 DDD 化改造完成:/ql-ddd 讨论会(D26)五主题收敛
+  冻结《DDD 改造蓝图》(context/ddd-blueprint.md,T1 核心域=讨论驱动流程引擎/T2 物理拆
+  scripts/ 六上下文子目录+验证器独立/T3 通用语言 12 条[工作流两词分离]/T4 脚本即仓储
+  6 聚合/T5 五步路线图);路线图 1-5 全部落地——验证器归位 verify/ 引擎归位 engine/
+  其余四上下文归位,契约+目录树同步,ddd-review 分层词表扩展六层兜底识别;复检 100/100
+  (layering 60→100);契约 1.9.0 / 33 端点,决策按蓝图执行)
 work_branch: ql/phase-1-spec-as-is-baseline
 base_sha: cc77cf49861d7d762bce7653463b953fd10337cf
 implementation_baseline: brownfield(spec-as-is,D4)

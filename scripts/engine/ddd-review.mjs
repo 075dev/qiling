@@ -31,9 +31,19 @@ import { tmpdir } from 'node:os';
 const DIMENSIONS = ['boundaries', 'layering', 'tactical', 'ubiquitous'];
 
 const LAYER_PATTERNS = {
-  domain: /(^|\/)(domain|domains|entities|aggregates|model|core)(\/|$)/i,
-  application: /(^|\/)(application|app|usecase|usecases|service|services|handler|handlers)(\/|$)/i,
-  infrastructure: /(^|\/)(infrastructure|infra|adapter|adapters|persistence|repository|repositories|db|database|external|gateway|driven|driving)(\/|$)/i,
+  domain: /(^|\/)(domain|domains|entities|aggregates|model|core|engine)(\/|$)/i,
+  application: /(^|\/)(application|app|usecase|usecases|service|services|handler|handlers|docs|panel|maintenance)(\/|$)/i,
+  infrastructure: /(^|\/)(infrastructure|infra|adapter|adapters|persistence|repository|repositories|db|database|external|gateway|driven|driving|verify)(\/|$)/i,
+};
+
+// 工具型项目的上下文子目录(DDD 蓝图 T2:scripts/ 六子目录)——顶层模块无分层词时的兜底识别
+const CONTEXT_SUBDIR_LAYERS = {
+  engine: 'domain',
+  docs: 'application',
+  panel: 'application',
+  maintenance: 'application',
+  infra: 'infrastructure',
+  verify: 'infrastructure',
 };
 
 const TECH_LAYER_NAMES = /^(controllers?|services?|models?|repositories?|helpers?|utils?|utils|common|misc|shared|lib|libs|managers?|handlers?|api|web|ui|components)$/i;
@@ -248,7 +258,7 @@ function checkBoundaries(manifest) {
 }
 
 /** ② 分层与依赖方向 */
-function checkLayering(manifest) {
+function checkLayering(manifest, root = process.cwd()) {
   const findings = [];
   const modules = manifest.modules || [];
   const layerOf = new Map();
@@ -259,15 +269,83 @@ function checkLayering(manifest) {
 
   const layerModules = [...layerOf.entries()];
   if (layerModules.length === 0) {
-    findings.push({
+    // 兜底识别(DDD 蓝图步骤 5):工具型项目顶层模块可能无分层词,但目录下存在上下文子目录
+    // (如 scripts/{engine,docs,panel,maintenance,infra,verify})——按子目录识别分层并做文件级方向检查
+    const subLayerOf = new Map(); // 层名 → 子目录绝对路径数组
+    const subDirModules = [];     // [{module, subdir, absDir}]
+    for (const m of modules) {
+      if (!m.path) continue;
+      const absDir = resolve(toAbsDir(root), m.path);
+      let entries = [];
+      try {
+        entries = readdirSync(absDir, { withFileTypes: true }).filter((e) => e.isDirectory());
+      } catch {
+        continue;
+      }
+      for (const e of entries) {
+        const layer = CONTEXT_SUBDIR_LAYERS[e.name];
+        if (!layer) continue;
+        if (!subLayerOf.has(layer)) subLayerOf.set(layer, []);
+        subLayerOf.get(layer).push(join(absDir, e.name));
+        subDirModules.push({ module: m, subdir: e.name, layer, absDir: join(absDir, e.name) });
+      }
+    }
+
+    if (subLayerOf.size < 2) {
+      findings.push({
+        dimension: 'layering',
+        rule: 'no-layer-structure',
+        severity: 'info',
+        where: 'manifest.modules[].path',
+        what: '未从模块路径或其上下文子目录识别出分层结构，无法评估依赖方向',
+        suggestion: '若采用 DDD 分层架构，建议目录体现分层（如 src/{domain,application,infrastructure} 或 scripts/{engine,docs,maintenance,infra,verify}）',
+      });
+      return { dimension: 'layering', score: 60, findings, checked: true, unverified: ['未识别分层目录，依赖方向检查未执行'] };
+    }
+
+    // 文件级依赖方向检查:domain 层(engine)脚本不得 import 外层子目录/入口编排模块
+    const FORBIDDEN_FROM_DOMAIN = [/\.\.\/(docs|panel|maintenance|verify)\//g];
+    const domainDirs = subLayerOf.get('domain') || [];
+    let scanned = 0;
+    for (const dir of domainDirs) {
+      for (const f of collectCodeFiles(dir, 40)) {
+        const raw = readSafe(f);
+        if (!raw) continue;
+        scanned++;
+        for (const re of FORBIDDEN_FROM_DOMAIN) {
+          for (const m of raw.matchAll(re)) {
+            findings.push({
+              dimension: 'layering',
+              rule: 'inverted-dependency',
+              severity: 'critical',
+              where: f.replace(/\\/g, '/'),
+              what: `核心引擎(engine)依赖外层目录(${m[0]})——分层方向倒置（domain 不得依赖 application/infrastructure/verify）`,
+              suggestion: '通过依赖反转（接口注入）或事件解耦；确属验证观测逻辑应移入 verify/',
+            });
+          }
+        }
+      }
+    }
+
+    const layersIdentified = [...subLayerOf.keys()].join('/');
+    if (scanned === 0) {
+      return {
+        dimension: 'layering',
+        score: 85,
+        findings,
+        checked: true,
+        stats: { layers: layersIdentified, subdirs: subDirModules.length },
+        unverified: ['识别到上下文子目录分层，但 domain 层无可扫描源文件，文件级方向检查未执行'],
+      };
+    }
+    const penalty = findings.reduce((acc, f) => acc + (f.severity === 'critical' ? 20 : 10), 0);
+    return {
       dimension: 'layering',
-      rule: 'no-layer-structure',
-      severity: 'info',
-      where: 'manifest.modules[].path',
-      what: '未从模块路径识别出 domain / application / infrastructure 分层结构，无法评估依赖方向',
-      suggestion: '若采用 DDD 分层架构，建议目录体现分层（如 src/domain、src/application、src/infrastructure）',
-    });
-    return { dimension: 'layering', score: 60, findings, checked: true, unverified: ['未识别分层目录，依赖方向检查未执行'] };
+      score: clampScore(100 - penalty),
+      findings,
+      checked: true,
+      stats: { layers: layersIdentified, subdirs: subDirModules.length, engineFilesScanned: scanned },
+    };
   }
 
   // 合法方向:infrastructure → application → domain(依赖指向更内层)
@@ -712,7 +790,7 @@ export function runDddReview(options = {}) {
 
   const results = [];
   if (dims.includes('boundaries')) results.push(checkBoundaries(manifest));
-  if (dims.includes('layering')) results.push(checkLayering(manifest));
+  if (dims.includes('layering')) results.push(checkLayering(manifest, root));
   if (dims.includes('tactical')) results.push(checkTactical(root, manifest));
   if (dims.includes('ubiquitous')) results.push(checkUbiquitous(manifest, config));
 
@@ -1057,6 +1135,37 @@ function runSelfTest() {
     const res2 = runDddReview({ root: sandbox, dimensions: ['layering'] });
     const report2 = JSON.parse(readFileSync(res2.report_path, 'utf8'));
     assert(report2.dimensions_checked.length === 1 && report2.dimensions_checked[0] === 'layering', '限定维度应只检测 layering');
+
+    // ---- 上下文子目录兜底识别(DDD 蓝图步骤 5) ----
+    // 顶层模块无分层词,但 scripts/ 下有 engine/docs/infra 上下文子目录 → 不报 no-layer-structure,
+    // 且文件级方向检查生效:engine 反向 import ../docs/ 应被检出 inverted-dependency
+    const sb3 = mkdtempSync(join(tmpdir(), 'ql-ddd-subdir-test-'));
+    try {
+      mkdirSync(join(sb3, '.qiling', 'scan'), { recursive: true });
+      mkdirSync(join(sb3, 'scripts', 'engine'), { recursive: true });
+      mkdirSync(join(sb3, 'scripts', 'docs'), { recursive: true });
+      mkdirSync(join(sb3, 'scripts', 'infra'), { recursive: true });
+      writeFileSync(join(sb3, 'scripts', 'engine', 'core.mjs'), "import { x } from '../docs/render.mjs';\nexport const run = () => x;\n", 'utf8');
+      writeFileSync(join(sb3, 'scripts', 'docs', 'render.mjs'), 'export const x = 1;\n', 'utf8');
+      writeFileSync(join(sb3, 'scripts', 'infra', 'util.mjs'), 'export const u = 2;\n', 'utf8');
+      writeFileSync(join(sb3, '.qiling', 'scan', 'manifest.json'), JSON.stringify({
+        schema_version: '1.0', project: { name: 'sub' },
+        modules: [{ id: 'scripts', name: '脚本', path: 'scripts', responsibility: '全部脚本', depends_on: [] }],
+        features: [], apis: [],
+      }), 'utf8');
+      const subRes = runDddReview({ root: sb3, dimensions: ['layering'] });
+      const subReport = JSON.parse(readFileSync(subRes.report_path, 'utf8'));
+      const subRules = subReport.findings.map((f) => f.rule);
+      assert(!subRules.includes('no-layer-structure'),
+        '上下文子目录分层存在时不得报 no-layer-structure');
+      assert(subRules.includes('inverted-dependency'),
+        'engine 反向 import ../docs/ 必须检出 inverted-dependency,实际 findings:' + subRules.join(','));
+      const subLayer = subReport.dimension_stats.find((d) => d.dimension === 'layering');
+      assert(subLayer.stats && subLayer.stats.layers && subLayer.stats.layers.includes('domain'),
+        '兜底识别应产出 layers 统计(含 domain),实际 ' + JSON.stringify(subLayer.stats));
+    } finally {
+      rmSync(sb3, { recursive: true, force: true });
+    }
 
     // manifest 缺失应显式报错
     let threw = false;

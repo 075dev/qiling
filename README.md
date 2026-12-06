@@ -272,18 +272,13 @@ qiling/(器灵)
 │   ├── REFERENCES.md          # 参考项目与借鉴点
 │   ├── REVIEW-REPORT.md       # 评审报告样例
 │   └── VERIFICATION-REPORT.md # 验证报告样例
-├── scripts/validate.mjs       # 骨架 + 自描述一致性验证
-├── scripts/migrate.mjs        # 升级迁移引擎(ql-update 的确定性层)
-├── scripts/agents.mjs         # AGENTS.md 管控块渲染器(ql-init 的确定性层)
-├── scripts/install-workflows.mjs # 动态工作流投放器(全局 + ~/.zcode/qiling 稳定入口)
-├── scripts/build-prep.mjs     # 构建前确定性预编译(波次 + 单任务 briefs)
-├── scripts/review-pack.mjs    # 评审前确定性预打包 + 静态预检
-├── scripts/blast-radius.mjs   # 爆炸半径两跳影响面分析
-├── scripts/change-delta.mjs   # 增量规格草案 changes/ 与归并
-├── scripts/ddd-review.mjs     # DDD 四维度结构审阅
-├── scripts/rename.mjs
-├── scripts/convertClaudeCommandToClaudeSkill.mjs
-├── scripts/convertClaudeAgentToZcodeAgent.mjs
+├── scripts/                          # 六上下文子目录(DDD 蓝图 T2:目录即上下文)
+│   ├── engine/                  # ① 流程引擎(核心,full):build-prep · review-pack · blast-radius · change-delta · ddd-review
+│   ├── docs/                    # ② 文档树(light):docsmap · docsmap-manifest · chapter-render
+│   ├── panel/                   # ③ 面板投影(light):build-panel
+│   ├── maintenance/             # ④ 环境维护(light):migrate · install-workflows · agents
+│   ├── infra/                   # ⑤ 工程基建(buy):rename · convert* · jsonschema-check
+│   └── verify/                  # 观测者(独立):validate · flow-verify · ui-smoke · docsmap-test
 ├── LICENSE
 ├── CHANGELOG.md
 └── package.json
