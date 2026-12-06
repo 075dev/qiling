@@ -60,7 +60,8 @@ description: "通用项目解析与文档树生成——跨语言拆解项目的
 </execution_context>
 
 <process>
-严格按 `workflows/scan.md` 两段式流程端到端执行：
+**优先走动态工作流（默认）**：按名调用 `CreateWorkflow({ saved: { name: "ql-scan", args: { force } } })`——工作流执行两段式全流程（AI 并行勘察拆解 manifest → docsmap 实盘校验与确定性渲染），基本全自动、无交互段；工作流返回后主会话核对产出（文档树 + 索引）并向用户汇报分章结果。
+**回退（内联执行）**：按名调用失败或用户明确要求内联时，严格按 `workflows/scan.md` 两段式执行：
 1. 阶段 A：跨语言勘察项目结构、构建配置与真实源码（大项目按顶层模块并行派发子 Agent），拆解项目全貌、模块、功能与 API，写入 `.qiling/scan/manifest.json`（每条必须有真实 `文件:行号`）。
-2. 阶段 B：运行 `node <插件路径>/scripts/docsmap.mjs --root . --manifest .qiling/scan/manifest.json [--force]` 完成实盘证据校验、确定性渲染、索引合并与全套门控。若校验报行号越界或文件不存在，立即核对源码修正 `manifest.json` 并重跑，直到全绿。
+2. 阶段 B：运行 `node <插件路径>/scripts/docs/docsmap.mjs --root . --manifest .qiling/scan/manifest.json [--force]` 完成实盘证据校验、确定性渲染、索引合并与全套门控。若校验报行号越界或文件不存在，立即核对源码修正 `manifest.json` 并重跑，直到全绿。
 </process>

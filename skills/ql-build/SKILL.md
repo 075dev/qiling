@@ -98,6 +98,7 @@ node <插件路径>/scripts/review-pack.mjs --root <项目根> [--depth quick|st
 </execution_context>
 
 <process>
-端到端执行。
-保留所有工作流门控（确定性预编译、按需骨架/单阶段波次并行、单次新鲜验证、预打包独立评审）。
+**前置（主会话）**：确认契约已冻结（`context/openapi.yaml` 存在且状态 shipped/designed；未冻结 → 指回 `/ql-design`，不调起工作流）。
+**优先走动态工作流（默认）**：按名调用 `CreateWorkflow({ saved: { name: "ql-build", args: { testCmd, reviewDepth, singlePass } } })`——工作流执行确定性预编译（波次划分 + 任务切片）、波次并行实现、绿基线门控、预打包独立评审与单修复员批修，基本全自动；工作流返回后主会话核对 fill-report 与 review 结论并向用户汇报，处理 Open Questions。
+**回退（内联执行）**：按名调用失败或用户明确要求内联时，端到端执行，保留所有工作流门控（确定性预编译、按需骨架/单阶段波次并行、单次新鲜验证、预打包独立评审）。
 </process>

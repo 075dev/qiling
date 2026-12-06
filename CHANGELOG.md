@@ -15,7 +15,7 @@
 
 - **7 个 skill 联动段改为「默认启用」**：调用本技能即视为授权启动动态工作流，**优先按名调用** `CreateWorkflow({ saved: { name: "ql-*", args } })`（免加载 dynamic-workflows 技能、免占位符渲染）；path 方式降级为回退。工作流跑确定性段，**交互段（AskUserQuestion）由主会话接手**——ql-ddd 明确"工作流完成后主会话必须接 D26 讨论会"
 - **`ql-ddd.dwf.ts` 对齐 D26**：description/whenToUse 反映讨论会分工；结论段带"主会话必做"指引
-- **`skills/ql-ddd` 的 `<process>` 段**：补工作流分支（默认）与内联回退分支（含 3.5 讨论会步骤）
+- **`skills/ql-ddd` 的 `<process>` 段**：补工作流分支（默认）与内联回退分支（含 3.5 讨论会步骤）；**其余 6 个 skill 的 `<process>` 段同步重写**——此前仅联动段改了措辞而执行指令仍是内联，现按各命令分工补齐：ql-scan 全自动工作流+主会话汇报；ql-build 前置确认契约冻结；ql-deliver 工作流跑双门、主会话接外发确认；ql-fix 前置收集 bug 描述、blocked 时升级讨论；ql-add/ql-replace 前置定位与契约处置为主会话设计动作，工作流只覆盖构建评审段
 - **12 个 skill 清理 ZCode 不解析的 frontmatter 键**（`allowed-tools` / `argument-hint`——官方只认 name/description/when_to_use/license/metadata）
 - **`ql-scan.dwf.ts` 漏网路径修复**：docsmapScript 指向 `scripts/docs/docsmap.mjs`（步骤 3 移位漏改，转发会 404）
 
