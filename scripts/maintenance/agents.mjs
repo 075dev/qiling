@@ -37,7 +37,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 // PLUGIN_ROOT = 器灵插件自身(命令清单与版本号从这里读);--root 才是目标项目
-const PLUGIN_ROOT = join(__dirname, '..');
+const PLUGIN_ROOT = join(__dirname, '..', '..');
 
 const MARK_START = '<!-- ql:managed:start -->';
 const MARK_END = '<!-- ql:managed:end -->';

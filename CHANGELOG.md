@@ -1375,8 +1375,8 @@ zcode plugin install https://github.com/075dev/qiling
 ### 重大变更
 - **品牌重命名:** 插件从 `zcode-gsd-workflow` 改名为 **器灵**(英文 `qiling`)
 - **命令前缀:** `zgsd-*` → `ql-*`(如 `/ql-discuss`、`/ql-build`、`/ql-ship`)
-- **子智能体前缀:** `zgsd-discuss-coach` → `ql-discuss-coach` 等
-- **worktree 路径:** `.git/zgsd/worktrees` → `.git/ql/worktrees`
+- **子智能体前缀:** `ql-design-coach` → `ql-discuss-coach` 等
+- **worktree 路径:** `.git/ql/worktrees` → `.git/ql/worktrees`
 
 ### 修复(来自 P1 缺口)
 - **P1-1 修复:** `capability.json` 中 `localConfigDir` 改为 `.planning`、与全局 `.zcode` 区分;`artifactLayout.local` 不再与 `global` 重复,改为本地模板/状态专用布局
@@ -1404,7 +1404,7 @@ zcode plugin install https://github.com/075dev/qiling
   - 校验 `parallelization.wave_timeout_minutes` / `worker_timeout_minutes` / `worker_retry_count` / `merge_strategy` 字段
   - 校验 `templates/config.json` 的 `$schema` 引用存在
   - 校验 `capability.json` 的 `converter` 引用可在 `scripts/` 下找到实现
-  - 校验 `commands/zgsd-discuss.md`(现已重命名)不应依赖构建命令
+  - 校验 `commands/ql-design.md`(现已重命名)不应依赖构建命令
 
 ## [0.2.0] - 之前
 

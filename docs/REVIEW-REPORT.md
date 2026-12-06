@@ -36,12 +36,12 @@
   - capability.json 引用了不存在的 converter: convertClaudeCommandToClaudeSkill
   - capability.json 引用了不存在的 converter: convertClaudeAgentToZcodeAgent
   - (上两条因 global+local 两块布局各报一次,共 4 行)
-  - commands/zgsd-discuss.md 反向依赖:讨论不应依赖 zgsd-build
+  - commands/ql-design.md 反向依赖:讨论不应依赖 ql-build
 
 ⚠️ 警告(3):
-  - workflows/build-skeleton.md 使用下划线命名 zgsd_builder-coordinator,但仓库中只有连字符文件 zgsd-builder-coordinator.md
-  - workflows/build-skeleton.md 使用下划线命名 zgsd_builder-worker,但仓库中只有连字符文件 zgsd-builder-worker.md
-  - commands/zgsd-build.md 依赖 zgsd-ship(0.2.0)
+  - workflows/build-skeleton.md 使用下划线命名 ql-builder-coordinator,但仓库中只有连字符文件 ql-builder-coordinator.md
+  - workflows/build-skeleton.md 使用下划线命名 ql-builder-worker,但仓库中只有连字符文件 ql-builder-worker.md
+  - commands/ql-build.md 依赖 ql-deliver(0.2.0)
 ```
 
 > 注:0.2.0 脚本第 8 步对 4 个 artifactLayout 块都做了 converter 校验,因此同一 converter 报错出现两次,实际只有 2 个缺失函数。
@@ -270,9 +270,9 @@ const referenced = content.match(/subagent_type="(zgsd-[a-z-]+)"/g) || [];
 ### 品牌重命名(器灵)
 - 插件名:`zcode-gsd-workflow` → `qiling`(器灵)
 - 命令前缀:`zgsd-` → `ql-`
-- worktree 路径:`.git/zgsd/worktrees/` → `.git/ql/worktrees/`
-- 分支前缀:`zgsd/wave-N/...` → `ql/wave-N/...`
-- 状态机版本键:`zgsd_state_version` → `ql_state_version`
+- worktree 路径:`.git/ql/worktrees/` → `.git/ql/worktrees/`
+- 分支前缀:`ql/wave-N/...` → `ql/wave-N/...`
+- 状态机版本键:`ql_state_version` → `ql_state_version`
 - npm 包:`@opengsd/zcode-gsd-workflow` → `@qiling/zcode-workflow`
 - 版本:`0.2.0` → `0.3.0`
 

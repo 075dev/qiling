@@ -229,10 +229,10 @@ if (capability?.runtime?.artifactLayout) {
 
   for (const item of layouts) {
     if (item.converter) {
-      const converterPath = `scripts/${item.converter}.mjs`;
-      const converterPath2 = `scripts/${item.converter}.js`;
-      if (!existsSync(join(ROOT, converterPath)) && !existsSync(join(ROOT, converterPath2))) {
-        errors.push(`capability.json 引用了不存在的 converter: ${item.converter} (期望 ${converterPath})`);
+      // DDD 蓝图步骤 3:convert* 已归位 scripts/infra/,兼容旧路径回退
+      const converterCandidates = [`scripts/infra/${item.converter}.mjs`, `scripts/infra/${item.converter}.js`, `scripts/${item.converter}.mjs`];
+      if (!converterCandidates.some((p) => existsSync(join(ROOT, p)))) {
+        errors.push(`capability.json 引用了不存在的 converter: ${item.converter} (期望 scripts/infra/${item.converter}.mjs)`);
       }
     }
   }
@@ -274,23 +274,23 @@ check(existsSync(join(ROOT, 'docs/RELEASE-CHECKLIST.md')), 'docs/RELEASE-CHECKLI
 check(existsSync(join(ROOT, 'marketplace.json')), 'marketplace.json 必须存在(Zcode 插件市场 manifest)');
 
 // 11. 验证脚本与内置 Dynamic Workflow 模板
-check(existsSync(join(ROOT, 'scripts/chapter-render.mjs')), 'scripts/chapter-render.mjs 必须存在(端到端章节渲染)');
-check(existsSync(join(ROOT, 'scripts/docsmap.mjs')), 'scripts/docsmap.mjs 必须存在(文档树渲染)');
-check(existsSync(join(ROOT, 'scripts/docsmap-manifest.mjs')), 'scripts/docsmap-manifest.mjs 必须存在(通用清单校验与渲染)');
-check(existsSync(join(ROOT, 'scripts/migrate.mjs')), 'scripts/migrate.mjs 必须存在(升级迁移引擎)');
+check(existsSync(join(ROOT, 'scripts/docs/chapter-render.mjs')), 'scripts/docs/chapter-render.mjs 必须存在(端到端章节渲染)');
+check(existsSync(join(ROOT, 'scripts/docs/docsmap.mjs')), 'scripts/docs/docsmap.mjs 必须存在(文档树渲染)');
+check(existsSync(join(ROOT, 'scripts/docs/docsmap-manifest.mjs')), 'scripts/docs/docsmap-manifest.mjs 必须存在(通用清单校验与渲染)');
+check(existsSync(join(ROOT, 'scripts/maintenance/migrate.mjs')), 'scripts/maintenance/migrate.mjs 必须存在(升级迁移引擎)');
 check(existsSync(join(ROOT, 'scripts/verify/flow-verify.mjs')), 'scripts/verify/flow-verify.mjs 必须存在(验证器观测者目录)');
-check(existsSync(join(ROOT, 'scripts/jsonschema-check.mjs')), 'scripts/jsonschema-check.mjs 必须存在');
+check(existsSync(join(ROOT, 'scripts/infra/jsonschema-check.mjs')), 'scripts/infra/jsonschema-check.mjs 必须存在');
 check(existsSync(join(ROOT, 'scripts/engine/build-prep.mjs')), 'scripts/engine/build-prep.mjs 必须存在(构建前确定性预编译)');
 check(existsSync(join(ROOT, 'scripts/engine/review-pack.mjs')), 'scripts/engine/review-pack.mjs 必须存在(评审前确定性预打包与静态预检)');
 check(existsSync(join(ROOT, 'scripts/engine/blast-radius.mjs')), 'scripts/engine/blast-radius.mjs 必须存在(爆炸半径影响面分析,D16)');
 check(existsSync(join(ROOT, 'scripts/engine/change-delta.mjs')), 'scripts/engine/change-delta.mjs 必须存在(增量规格草案与归并引擎,D17)');
-check(existsSync(join(ROOT, 'scripts/install-workflows.mjs')), 'scripts/install-workflows.mjs 必须存在(ZCode 工作流投放器,D21)');
+check(existsSync(join(ROOT, 'scripts/maintenance/install-workflows.mjs')), 'scripts/maintenance/install-workflows.mjs 必须存在(ZCode 工作流投放器,D21)');
 check(existsSync(join(ROOT, 'scripts/engine/ddd-review.mjs')), 'scripts/engine/ddd-review.mjs 必须存在(DDD 四维度结构审阅,D20)');
 
 // 10b. 工作流投放机制口径(D21):ZCode 只扫描两处目录,插件包不被扫描
 {
-  const installerSrc = existsSync(join(ROOT, 'scripts/install-workflows.mjs'))
-    ? readFileSync(join(ROOT, 'scripts/install-workflows.mjs'), 'utf8')
+  const installerSrc = existsSync(join(ROOT, 'scripts/maintenance/install-workflows.mjs'))
+    ? readFileSync(join(ROOT, 'scripts/maintenance/install-workflows.mjs'), 'utf8')
     : '';
   check(installerSrc.includes("const STABLE_DIR_NAME = 'qiling'"),
     'install-workflows.mjs 必须实现 ~/.zcode/qiling 稳定入口(避免烘焙含版本号的插件路径)');

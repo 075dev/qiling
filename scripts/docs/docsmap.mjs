@@ -50,7 +50,7 @@ import { validateManifest, renderFromManifest } from './docsmap-manifest.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 // PLUGIN_ROOT = 器灵插件自身(版本号从这里读);--root 才是目标项目
-const PLUGIN_ROOT = join(__dirname, '..');
+const PLUGIN_ROOT = join(__dirname, '..', '..');
 
 // === 参数解析 ===
 const args = process.argv.slice(2);

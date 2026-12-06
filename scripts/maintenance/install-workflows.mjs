@@ -42,7 +42,7 @@ import { join, resolve, isAbsolute, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 
-const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TEMPLATES_DIR = join(PLUGIN_ROOT, 'templates', 'workflows');
 const PLACEHOLDER = '__QL_PLUGIN_ROOT__';
 const STABLE_DIR_NAME = 'qiling';
