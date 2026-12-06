@@ -1,18 +1,15 @@
 ---
 ql_state_version: '1.0'
-ql_version: '0.33.0'
+ql_version: '0.34.0'
 current_phase: 1
 status: shipped
 api_endpoints_count: 33
 event_messages_count: 7(+agents.synced,+change.staged)
 last_activity: >-
-  ddd-discussion completed(/ql-ddd 升级为 DDD 改造讨论会:DDD 是架构级变更必须反复
-  探讨,一次拍板定终身被禁止(D26 取代 D25 的四选一);体检解读后经确认进入逐主题
-  讨论会——子域分类/限界上下文与目标结构(推面板看图)/通用语言表/聚合边界/改造
-  路线图,每主题确认收敛才进下一个,用户有异议即回退重谈;产出冻结《DDD 改造蓝图》
-  (context/ddd-blueprint.md,draft→frozen,复检与修订记录 append-only,支持跨会话
-  续作);蓝图冻结是唯一拍板点,冻结时才写 config 偏好;按路线图分步路由 /ql-replace,
-  每步落地后复检对照蓝图验收;契约 1.7.0 / 33 端点,决策 D26)
+  refresh-clarified completed(--refresh 语义增强(D27):输出加插件根与版本 before→after
+  并澄清「工作流文件未改动」是稳定入口设计使然(真正更新的是 root.json 指向);
+  refresh 内置模板内容漂移检测与自动补投,消除 root.json 新/模板旧的半更新状态;
+  提示多插件副本共存时指向跟随实际在用那份;契约 1.8.0 / 33 端点,决策 D27)
 work_branch: ql/phase-1-spec-as-is-baseline
 base_sha: cc77cf49861d7d762bce7653463b953fd10337cf
 implementation_baseline: brownfield(spec-as-is,D4)

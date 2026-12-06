@@ -96,10 +96,12 @@ node <插件目录>/scripts/install-workflows.mjs --check
 
 | 漂移类型 | 命令 | 说明 |
 |----------|------|------|
-| 仅**插件版本**变更 | `node <插件目录>/scripts/install-workflows.mjs --refresh` | 只重写 `~/.zcode/qiling/root.json`,**工作流文件零改动**(设计使然:文件不含版本号) |
+| 仅**插件版本**变更 | `node <插件目录>/scripts/install-workflows.mjs --refresh` | 重写 `~/.zcode/qiling/root.json` 指向;**工作流文件零改动是设计使然**——文件引用的是不含版本号的稳定入口,升级本就不该动它们(D27:refresh 会顺带检测模板漂移并自动补投,可放心一步到位) |
 | **模板内容**变更(新增/修改工作流) | `node <插件目录>/scripts/install-workflows.mjs` | 完整重投放,幂等,只覆盖内容有变的 |
 | 稳定入口缺失/损坏 | `node <插件目录>/scripts/install-workflows.mjs` | 重建 `~/.zcode/qiling/` 与转发器 |
 | **未投放**(无 `~/.zcode/qiling/root.json`) | 询问用户 | 投放后工作流才出现在 ZCode 工作流列表;用户拒绝则跳过并在报告说明 |
+
+**向用户转述时的语义澄清(D27):** refresh 报告"工作流文件未改动"**不是**"什么都没做"——真正更新的是 root.json 的插件根指向,工作流因引用稳定入口而天然免升级。转述时要点明这一层,避免用户误以为刷新未生效。另注:root.json 指向**本次运行命令所用**的插件副本;若机器上同时存在 marketplace 安装与开发仓库,请用实际在用的那份跑命令。
 
 `--skip-workflows` 可整体跳过本步。
 

@@ -51,7 +51,7 @@ allowed-tools:
 2. **工件迁移 dry-run** —— `node <插件目录>/scripts/migrate.mjs --dry-run`,展示每条迁移规则;已最新则直接跳到第 4 步
 3. **执行工件迁移** —— 确认后实跑:自动备份 → 幂等应用规则 → STATE.md 写入 `ql_version` 锚点
 4. **重渲染 AGENTS.md 管理块(D21 升级必做)** —— `agents.mjs --check` 测漂移,有漂移则 `agents.mjs --root <项目根>` 重渲染;管理块里的触发表/铁律/契约版本必须跟上新版,否则宿主每轮注入旧纪律;**手写区一个字都不动**
-5. **刷新动态工作流** —— `install-workflows.mjs --check` 三重漂移检测:仅版本变更用 `--refresh`(只重写 `~/.zcode/qiling/root.json`,工作流文件零改动);模板内容变更则完整重投放;未投放则询问用户(`--skip-workflows` 可跳过)
+5. **刷新动态工作流** —— `install-workflows.mjs --check` 三重漂移检测:仅版本变更用 `--refresh`(重写 `~/.zcode/qiling/root.json` 指向;**工作流文件零改动是设计使然**,且 D27 起 refresh 会顺带检测模板漂移并自动补投);模板内容变更则完整重投放;未投放则询问用户(`--skip-workflows` 可跳过)。**转述纪律:** 向用户报告"工作流文件未改动"时必须点明这是设计使然(引用稳定入口,天然免升级),真正更新的是 root.json 指向——避免被理解为"刷新未生效"
 6. **提示转述** —— 脚本提示段逐条给建议(STALE 验证 → 重跑验证;章节索引滞后 → `/ql-scan --force`),不代改
 7. **汇报收尾** —— 三处各自结果 + 提示项 + 备份路径 + 回退方式,建议 `/ql-next`
 

@@ -258,8 +258,28 @@ export function runInstall({
   if (mode === 'refresh') {
     const current = readJsonFile(join(stableDir, 'root.json'));
     if (!current) throw new Error(`稳定入口不存在,请先运行一次完整投放:${stableDir}`);
-    result.refreshed = writeStableEntry({ stableDir, pluginRoot, scriptNames, scope: current.scope ?? 'global' });
     result.previous = current;
+
+    // 1) 重写稳定入口(root.json + 转发器)——工作流文件引用稳定入口,设计上不随升级改动
+    result.refreshed = writeStableEntry({ stableDir, pluginRoot, scriptNames, scope: current.scope ?? 'global' });
+
+    // 2) 模板内容漂移检测与自动补投(D27):消除"root.json 新、模板旧"的半更新状态。
+    //    插件升级若改了模板本身,只跑 refresh 会导致全局工作流仍是旧逻辑;
+    //    因此 refresh 顺带按当前插件模板对比磁盘,有漂移直接补写。
+    if (existsSync(targetDir)) {
+      for (const [name, src] of sources) {
+        if (!src.includes(`const QL_PLUGIN_ROOT = "${PLACEHOLDER}";`)) continue;
+        const rendered = renderTemplate(src, renderedRoot);
+        const dest = join(targetDir, name);
+        if (existsSync(dest) && readFileSync(dest, 'utf8') === rendered) {
+          result.unchanged.push(name);
+          continue;
+        }
+        mkdirSync(targetDir, { recursive: true });
+        writeFileSync(dest, rendered, 'utf8');
+        result.drifted.push(`${name}(内容漂移,已自动补投)`);
+      }
+    }
     return result;
   }
 
@@ -396,6 +416,16 @@ function runSelfTest() {
     const afterRefresh = runInstall({ scope: 'global', mode: 'check', home: fakeHome, pluginRoot: fakePluginRoot });
     assert(afterRefresh.drifted.length === 0, `--refresh 后应无漂移,实际:${afterRefresh.drifted.join(', ')}`);
 
+    // 7b. refresh 的模板漂移自动补投(D27):篡改模板内容后只跑 refresh,应自动补写而非留半更新
+    writeFileSync(join(targetDir, 'ql-fix.dwf.ts'), 'stale-template\n', 'utf8');
+    const refreshDrift = runInstall({ scope: 'global', mode: 'refresh', home: fakeHome, pluginRoot: fakePluginRoot });
+    assert(refreshDrift.drifted.some((d) => d.includes('ql-fix.dwf.ts') && d.includes('自动补投')),
+      'refresh 应检出模板内容漂移并自动补投,实际 drifted:' + JSON.stringify(refreshDrift.drifted));
+    const fixed = readFileSync(join(targetDir, 'ql-fix.dwf.ts'), 'utf8');
+    assert(fixed.includes('const QL_PLUGIN_ROOT ='), '补投后的文件应是渲染后的模板而非残留旧内容');
+    const afterDrift = runInstall({ scope: 'global', mode: 'check', home: fakeHome, pluginRoot: fakePluginRoot });
+    assert(afterDrift.drifted.length === 0, `refresh 自动补投后 --check 应无漂移,实际:${afterDrift.drifted.join(', ')}`);
+
     // 8. 移除:只删自己投放的文件,用户工作流保留
     const userWf = join(targetDir, 'my-own.dwf.ts');
     writeFileSync(userWf, '// user workflow\n', 'utf8');
@@ -448,7 +478,7 @@ if (isMain) {
     console.log([
       '用法:',
       '  node scripts/install-workflows.mjs                    投放到 ~/.zcode/workflows/(全局,推荐)',
-      '  node scripts/install-workflows.mjs --refresh          插件升级后只刷新稳定入口 root.json',
+      '  node scripts/install-workflows.mjs --refresh          插件升级后刷新稳定入口 root.json(顺带检测模板漂移并自动补投)',
       '  node scripts/install-workflows.mjs --check            漂移检测(不一致退出 1)',
       '  node scripts/install-workflows.mjs --remove           移除已投放工作流与稳定入口',
       '  node scripts/install-workflows.mjs --scope project    改投到 <root>/.zcode/workflows/(仅本机可用)',
@@ -484,10 +514,24 @@ if (isMain) {
     }
 
     if (res.mode === 'refresh') {
+      const prevRoot = res.previous?.plugin_root ?? '?';
+      const prevVer = res.previous?.plugin_version ?? '?';
+      const rootChanged = prevRoot !== res.refreshed.plugin_root || prevVer !== res.refreshed.plugin_version;
       console.log(`✅ 稳定入口已刷新:${toPosix(res.stable_dir)}/root.json`);
-      console.log(`   - 插件版本:${res.previous?.plugin_version ?? '?'} → ${res.refreshed.plugin_version}`);
-      console.log(`   - 插件根:${res.refreshed.plugin_root}`);
-      console.log('   - 工作流文件无需改动(不含版本号)');
+      console.log(`   - 插件根:${prevRoot} → ${res.refreshed.plugin_root}`);
+      console.log(`   - 插件版本:${prevVer} → ${res.refreshed.plugin_version}`);
+      if (res.drifted.length > 0) {
+        console.log(`   - 模板内容漂移已自动补投:${res.drifted.length} 套`);
+      }
+      // 语义澄清:工作流文件未改动是稳定入口的设计使然,不是"什么都没做"
+      if (res.drifted.length === 0 && !rootChanged) {
+        console.log('   - 工作流与稳定入口均已一致,无需任何改动');
+      } else {
+        console.log('   - 工作流文件本身未改动 = 设计使然:它们引用的是不含版本号的稳定入口,');
+        console.log('     真正更新的是上面 root.json 的指向——升级不会让工作流失效,这正是稳定入口的意义');
+      }
+      console.log('   - 提示:root.json 现指向本次运行所用的插件;若你安装了多个插件副本(marketplace 与开发仓库),');
+      console.log('     请用你实际在用的那份插件跑本命令,让指向与之一致');
       process.exit(0);
     }
 

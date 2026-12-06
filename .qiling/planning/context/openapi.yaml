@@ -88,7 +88,7 @@
 openapi: 3.1.0
 info:
   title: 器灵 Zcode 工作流插件(qiling)
-  version: 1.7.0
+  version: 1.8.0
   description: |
     非 HTTP 项目,契约字段按转译表理解(workflows/design.md 步骤 3)。
 
@@ -771,8 +771,11 @@ paths:
         也不识别 plugin.json 的 workflows 字段)。默认全局投放,并把模板中的
         __QL_PLUGIN_ROOT__ 替换为不含版本号的稳定入口 ~/.zcode/qiling(内含
         root.json 与 scripts/*.mjs 转发器),使插件升级后只需 --refresh 重写
-        root.json 而不必重装工作流(D21)。--remove 只删清单登记过的文件,
-        用户自建工作流不受影响。
+        root.json 而不必重装工作流(D21)——工作流文件引用稳定入口,设计上
+        不随升级改动,"文件未改动"是特性而非未生效。--refresh 自 D27 起顺带
+        检测模板内容漂移并自动补投,消除"root.json 新、模板旧"的半更新状态;
+        root.json 指向本次运行命令所用的插件副本,多副本共存时请用实际在用的
+        那份跑命令。--remove 只删清单登记过的文件,用户自建工作流不受影响。
       parameters:
         - name: scope
           in: query
