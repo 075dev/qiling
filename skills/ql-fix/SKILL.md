@@ -1,18 +1,6 @@
 ---
 name: ql-fix
 description: "修 Bug——凡报告缺陷、测试失败、线上异常时使用:先复现、再定位根因(未出根因结论禁止改代码)、最小修复、回归测试防复发;连续失败自动升级为设计层讨论。不推进章节阶段。"
-argument-hint: "<bug 描述或报错信息> [--no-review]"
-allowed-tools:
-  - Read
-  - Write
-  - Edit
-  - Bash
-  - Glob
-  - Grep
-  - Agent
-  - CreateWorkflow
-  - TodoWrite
-  - AskUserQuestion
 ---
 
 <runtime_note>
@@ -20,7 +8,7 @@ allowed-tools:
 - 小修(< 3 文件)主会话直接修;大修派发 `ql-builder-coordinator` 定向修复
 - 触及核心逻辑或多处修改时,派发 `ql-reviewer` 轻量评审(可用 `--no-review` 跳过)
 - `AskUserQuestion` 不可用时按 Never-Ask 降级:仅对当前决策自决,绝不自批破坏性操作
-- **ZCode Dynamic Workflow 联动**：当用户显式要求使用工作流（如“用工作流跑 `/ql-fix`”）时，调用 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-fix.dwf.ts", args: { bug, testCmd, blastScript: "<插件路径>/scripts/blast-radius.mjs", reviewPackScript: "<插件路径>/scripts/review-pack.mjs" } })`，强制走「复现优先 → 唯一根因 → 爆炸半径评估 → 最小修复与回归门控 → 预打包独立评审」全链路
+- **ZCode Dynamic Workflow 联动（默认启用）**：用户调用本技能即视为授权启动动态工作流——**优先按名调用** `CreateWorkflow({ saved: { name: "ql-fix", args: { bug, testCmd } } })`（saved 免加载 dynamic-workflows 技能、免占位符渲染，最稳）；仅当按名调用失败时回退 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-fix.dwf.ts", args: { bug, testCmd } })`（path 方式须先加载 dynamic-workflows 技能）。强制「复现优先 → 根因 → 爆炸半径 → 最小修复 → 预打包独立评审」全链路。
 </runtime_note>
 
 <context>

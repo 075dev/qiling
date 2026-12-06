@@ -1,16 +1,6 @@
 ---
 name: ql-build
 description: "AI 波次并行构建——确定性预编译(plan.json + briefs/)、按基线走骨架或单阶段直填、单次新鲜验证、预打包独立评审(quick/standard/deep)"
-argument-hint: "[--skeleton-only | --fill-only | --single-pass] [--review-depth=quick|standard|deep]"
-allowed-tools:
-  - Read
-  - Write
-  - Bash
-  - Glob
-  - Grep
-  - Agent
-  - CreateWorkflow
-  - TodoWrite
 ---
 
 <runtime_note>
@@ -21,7 +11,7 @@ allowed-tools:
 - 验证完成后先执行 `node <插件路径>/scripts/review-pack.mjs` 生成预打包 `review-package.md`，再由主会话直接派发 `Agent(subagent_type="ql-reviewer", ...)` 独立评审
 - 同波次的 Agent 调用必须**在单次消息中并行发起**，不要串行 await
 - **思考深度分层（D14）**：本技能不再全局钉死 `effort: max`。探索/脚本调用/机械任务保持轻量快执行，只有复杂集成、安全路径与 `deep` 档评审才投入深度推理
-- **ZCode Dynamic Workflow 联动**：当用户显式要求使用工作流（如“用工作流跑 `/ql-build`”）时，调用 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-build.dwf.ts", args: { testCmd, reviewDepth, singlePass, prepScript: "<插件路径>/scripts/build-prep.mjs", reviewPackScript: "<插件路径>/scripts/review-pack.mjs" } })`，启用确定性预编译（含孤儿 worktree 清扫与 Safe Resume Gate）、波次任务看板、`world.run` 绿基线硬门控、预打包独立评审、单修复员批修与断点续跑
+- **ZCode Dynamic Workflow 联动（默认启用）**：用户调用本技能即视为授权启动动态工作流——**优先按名调用** `CreateWorkflow({ saved: { name: "ql-build", args: { testCmd, reviewDepth, singlePass } } })`（saved 免加载 dynamic-workflows 技能、免占位符渲染，最稳）；仅当按名调用失败时回退 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-build.dwf.ts", args: { testCmd, reviewDepth, singlePass } })`（path 方式须先加载 dynamic-workflows 技能）。启用确定性预编译（孤儿 worktree 清扫 + Safe Resume Gate）、波次看板、绿基线硬门控与预打包独立评审。
 </runtime_note>
 
 <objective>

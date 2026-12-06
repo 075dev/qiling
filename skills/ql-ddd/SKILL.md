@@ -1,22 +1,12 @@
 ---
 name: ql-ddd
 description: "DDD 结构审阅与改造讨论会——四维度诊断限界上下文边界、分层与依赖方向、战术建模要素、通用语言一致性,产出机读报告、审阅章节与重构方案;随后进入**多主题 DDD 改造讨论会**(D26):子域分类→限界上下文与目标结构(推面板看图)→通用语言表→聚合边界→改造路线图,逐主题反复讨论收敛,冻结《DDD 改造蓝图》(context/ddd-blueprint.md,支持跨会话续作);蓝图冻结时才写 config.json 的 ddd 偏好并按路线图分步路由 /ql-replace,每步落地后复检对照蓝图。DDD 是架构级变更,必须反复探讨才能完成——一次拍板定终身是被禁止的。不改业务代码。"
-argument-hint: "[--dimensions boundaries,layering,tactical,ubiquitous] [--no-plan]"
-allowed-tools:
-  - Read
-  - Write
-  - Bash
-  - Glob
-  - Grep
-  - Agent
-  - CreateWorkflow
-  - AskUserQuestion
 ---
 
 <runtime_note>
 **Zcode:**
-- **确定性优先**：四维度中边界/分层/术语三项由 `scripts/ddd-review.mjs` 纯确定性判定，零 LLM 探索开销；只有重构方案的撰写需要 AI
-- **ZCode Dynamic Workflow 联动**：当用户显式要求使用工作流（如“用工作流跑 `/ql-ddd`”）时，调用 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-ddd.dwf.ts", args: { dimensions, noPlan, dddScript: "<插件路径>/scripts/ddd-review.mjs" } })`，获得阶段图、评分看板与重构方案闭环
+- **确定性优先**：四维度中边界/分层/术语三项由 `scripts/engine/ddd-review.mjs` 纯确定性判定，零 LLM 探索开销；只有重构方案的撰写需要 AI
+- **ZCode Dynamic Workflow 联动（默认启用）**：用户调用本技能即视为授权启动动态工作流——**优先按名调用** `CreateWorkflow({ saved: { name: "ql-ddd", args: { dimensions, noPlan } } })`（saved 路径免加载 dynamic-workflows 技能、免占位符渲染，最稳）。工作流跑**确定性体检段 + 重构方案撰写**；完成后**必须由主会话接手** D26 讨论会（报告解读 → AskUserQuestion 逐主题收敛 → 蓝图冻结）——AskUserQuestion 仅主会话可用，工作流无法替代。仅当按名调用失败时回退 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-ddd.dwf.ts", args: { dimensions, noPlan } })`（path 方式须先加载 dynamic-workflows 技能）
 - 审阅章可直接在可视化文档面板中阅读（说“打开文档面板”）
 - 前置依赖：`.qiling/scan/manifest.json`（缺失 → 先跑 `/ql-scan`）
 </runtime_note>
@@ -80,9 +70,10 @@ allowed-tools:
 </execution_context>
 
 <process>
-严格按 `workflows/ddd.md` 端到端执行：
+**优先走动态工作流（默认）**：按名调用 `CreateWorkflow({ saved: { name: "ql-ddd", args: { dimensions, noPlan } } })`——工作流执行确定性体检 + 重构方案撰写；工作流返回后，**主会话立即接手 D26 讨论会**（按 `workflows/ddd.md` 步骤 3.5：报告解读 → AskUserQuestion 确认进入讨论会 → T1-T5 逐主题收敛 → 蓝图冻结时才写 config 偏好），不因工作流完成而跳过引导。
+**回退（内联执行）**：按名调用失败或用户明确要求内联时，严格按 `workflows/ddd.md` 端到端执行：
 1. 前置检查 manifest.json；
 2. 运行确定性审阅脚本并读取报告；
 3. （可选）生成重构方案文档；
-4. 呈现评分、问题清单与下一步建议。
+4. 报告解读与 DDD 改造讨论会（步骤 3.5，逐主题收敛 + 蓝图冻结）。
 </process>

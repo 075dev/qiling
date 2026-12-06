@@ -3,7 +3,7 @@ chapter_id: "chapter-16"
 title: "DDD 结构审阅"
 part: "第四篇 · 支撑技能"
 feature: "ddd-audit"
-generated_at: "2026-12-06T07:10:28.826Z"
+generated_at: "2026-12-06T07:24:01.271Z"
 generated_by: "器灵 DDD 审阅(scripts/ddd-review.mjs)"
 status: "current"
 ---
@@ -63,7 +63,7 @@ DDD 结构审阅在 `ql-scan` 产出的模块清单之上做**结构质量体检
 
 ### 3.3 未验证项（诚实边界）
 
-- 无
+- 审阅器自身源码(ddd-review.mjs)不参与自扫描——其源码含检测规则示例字符串会自命中,依赖方向对该文件未验证
 
 ### 3.4 后续行动
 
@@ -92,5 +92,5 @@ DDD 结构审阅在 `ql-scan` 产出的模块清单之上做**结构质量体检
 ## 附录 C · 数据来源与验证
 
 - **数据源:** `D:\AIWorkSpace\ZcodePlugin\QiLing\.qiling\scan\manifest.json`（模块职责 / 依赖边 / 功能域 / API / 实盘证据）。
-- **审阅时间:** 2026-12-06T07:10:28.826Z；脚本版本随插件 `package.json`。
+- **审阅时间:** 2026-12-06T07:24:01.271Z；脚本版本随插件 `package.json`。
 - **验证:** `npm run ddd:test`（脚本自测）；改造后重跑本审阅对比评分变化。

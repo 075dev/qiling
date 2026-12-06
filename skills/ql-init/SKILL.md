@@ -1,15 +1,6 @@
 ---
 name: ql-init
 description: "AGENTS.md 全局管控生成 + ZCode 动态工作流投放——把器灵工作流纪律(按场景选命令触发表、宪法铁律速览、契约与决策纪律、STATE 位置快照)渲染进项目根 AGENTS.md 的 ql:managed 管理块(scripts/agents.mjs,幂等可重复、--check 测漂移),并把 .dwf.ts 模板投放到 ~/.zcode/workflows/ 让 ZCode 工作流列表真正可见(scripts/install-workflows.mjs,经 ~/.zcode/qiling 稳定入口转发,插件升级只需 --refresh)。手写区(管理块外)永不触碰。宪法/契约/STATE 演进后重跑同步。"
-argument-hint: "[--check] [--workflows global|project|skip]"
-allowed-tools:
-  - Read
-  - Write
-  - Edit
-  - Bash
-  - Glob
-  - Grep
-  - TodoWrite
 ---
 
 <runtime_note>

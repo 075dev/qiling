@@ -1,14 +1,6 @@
 ---
 name: ql-design
 description: "讨论驱动开发——对话产出 OpenAPI 3.1 契约 + Mermaid 事件流程图,作为 AI 自动构建的输入"
-argument-hint: "[--auto]"
-allowed-tools:
-  - Read
-  - Bash
-  - Write
-  - Glob
-  - Grep
-  - AskUserQuestion
 ---
 
 <runtime_note>

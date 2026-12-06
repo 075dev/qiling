@@ -57,12 +57,25 @@ const SHIM_TEMPLATE = `#!/usr/bin/env node
 // 器灵工作流稳定入口转发器 —— 由 scripts/maintenance/install-workflows.mjs 生成,请勿手改。
 // 存在意义:全局工作流文件不含插件版本号,插件升级只需重写同目录 root.json。
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const self = fileURLToPath(import.meta.url);
-const rootJsonPath = join(dirname(dirname(self)), 'root.json');
+// 镜像子目录深度不定,root.json 靠向上查找定位(最多 6 层)
+let rootJsonPath = '';
+let dir = dirname(self);
+for (let i = 0; i < 6; i++) {
+  const candidate = join(dir, 'root.json');
+  if (existsSync(candidate)) { rootJsonPath = candidate; break; }
+  const parent = dirname(dir);
+  if (parent === dir) break;
+  dir = parent;
+}
+if (!rootJsonPath) {
+  console.error('[器灵] 稳定入口损坏:向上查找未找到 root.json(起始 ' + dirname(self) + ')');
+  process.exit(1);
+}
 let pluginRoot = '';
 try {
   pluginRoot = JSON.parse(readFileSync(rootJsonPath, 'utf8')).plugin_root || '';
@@ -171,8 +184,9 @@ function writeStableEntry({ stableDir, pluginRoot, scriptNames, scope }) {
   writeFileSync(join(stableDir, 'root.json'), JSON.stringify(rootJson, null, 2) + '\n', 'utf8');
 
   for (const relPath of scriptNames) {
-    // shim 文件名取 basename,内容内嵌子路径——scripts/ 拆上下文子目录后转发需携带相对路径
-    const dest = join(scriptsDir, basename(relPath));
+    // 镜像源码子目录结构:模板 args default 渲染为「稳定入口 + 完整子路径」,
+    // 稳定入口必须按 relPath 建子目录,否则渲染路径不存在(实测 Cannot find module)。
+    const dest = join(scriptsDir, relPath);
     const source = shimSource(relPath);
     if (!existsSync(dest) || readFileSync(dest, 'utf8') !== source) {
       mkdirSync(dirname(dest), { recursive: true });
@@ -339,8 +353,8 @@ export function runInstall({
           );
         }
         for (const s of scriptNames) {
-          const shimName = basename(s);
-          if (!existsSync(join(stableDir, 'scripts', shimName))) result.drifted.push(`稳定入口缺少转发器:${s}`);
+          const shimPath = join('scripts', s);
+          if (!existsSync(join(stableDir, shimPath))) result.drifted.push(`稳定入口缺少转发器:${s}`);
         }
       }
     }
@@ -402,7 +416,7 @@ function runSelfTest() {
     const rootJson = JSON.parse(readFileSync(join(stableDir, 'root.json'), 'utf8'));
     assert(rootJson.plugin_root === toPosix(fakePluginRoot), 'root.json 应记录真实插件根');
     for (const s of installed.scripts) {
-      assert(existsSync(join(stableDir, 'scripts', basename(s))), `应生成转发器 ${s}`);
+      assert(existsSync(join(stableDir, 'scripts', s)), `应生成镜像转发器 ${s}`);
     }
 
     // 4. 幂等

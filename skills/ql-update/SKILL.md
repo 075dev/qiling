@@ -1,16 +1,6 @@
 ---
 name: ql-update
 description: "升级迁移——器灵插件更新后使用:一键完成三处升级收尾。(1) 项目工件 .qiling/planning/ 迁移(scripts/migrate.mjs,先 dry-run、自动备份到 .qiling/planning-backups/、幂等可重复);(2) AGENTS.md 管理块重渲染(scripts/agents.mjs,触发表/铁律/契约版本跟上新版,手写区永不触碰);(3) ZCode 动态工作流刷新(scripts/install-workflows.mjs --check,版本漂移用 --refresh 只重写 ~/.zcode/qiling 稳定入口,模板变更则重投放)。契约(openapi.yaml)与决策(decisions.md)永不触碰;脚本提示项只转述不代改。完成后建议 /ql-next 重新推导当前位置。"
-argument-hint: "[--dry-run] [--skip-agents] [--skip-workflows]"
-allowed-tools:
-  - Read
-  - Write
-  - Edit
-  - Bash
-  - Glob
-  - Grep
-  - TodoWrite
-  - AskUserQuestion
 ---
 
 <runtime_note>

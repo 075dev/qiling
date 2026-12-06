@@ -14,7 +14,7 @@
 
 <!-- ql:managed:start -->
 
-## 器灵工作流管控(QiLing Workflow v0.35.0)
+## 器灵工作流管控(QiLing Workflow v0.36.0)
 
 > 本块由器灵从项目工件自动渲染(`<!-- ql:managed:start/end -->` 之间),请勿手改;
 > 更新方式:重跑 `/ql-init` 或 `node <插件>/scripts/agents.mjs`。块外是你的手写区,器灵永不修改。
@@ -51,12 +51,12 @@
 
 ### 契约与决策(改行为前必读)
 
-- 契约:`.qiling/planning/context/openapi.yaml` v1.9.0(33 端点)——改端点先改契约
+- 契约:`.qiling/planning/context/openapi.yaml` v1.9.1(33 端点)——改端点先改契约
 - 决策账本:`.qiling/planning/context/decisions.md`(append-only;推翻旧决策须走"取代 D-N"流程)
 
 ### 当前位置(快照,提取自 STATE.md)
 
-- 状态:shipped · 阶段:1 · 最近活动:ddd-blueprint-executed completed(本项目 DDD 化改造完成:/ql-ddd 讨论会(D26)五主题收敛 冻结《DDD 改造蓝图》(context/ddd-blueprint.md,T1 核心域=讨论驱动流程引擎/T2 物理拆 scripts/ 六上下文子目录+验证器独立/T3 通用语言 12 条[工作流两词分离]/T4 脚本即仓储 6 聚合/T5 五步路线图);路线图 1-5 全部落地——验证器归位 verify/ 引擎归位 engine/ 其余四上下文归位,契约+目录树同步,ddd-review 分层词表扩展六层兜底识别;复检 100/100 (layering 60→100);契约 1.9.0 / 33 端点,决策按蓝图执行)
+- 状态:shipped · 阶段:1 · 最近活动:workflow-invocation-fixed completed(/ql-*,* 动态工作流默认调起修复:7 个 skill 联动段 从「用户显式要求才启动」改为「默认优先按名调用 saved」(免加载 dynamic-workflows、 免占位符,path 方式降为回退);ql-ddd.dwf.ts 对齐 D26(结论带主会话讨论会指引); <process> 段补工作流分支;12 个 skill 清理 ZCode 不解析的 allowed-tools/argument-hint frontmatter;实跑三轮暴露并修复稳定入口两处运行层 bug(镜像子目录结构 + root.json 向上查找)与审阅器自扫描误报(自身文件不参与自扫描并标注 unverified);按名实跑全链路 打通;契约 1.9.1 / 33 端点)
 - 文档树:`.qiling/docs/`(16 章 / 5 篇)——ZCode 中说"打开文档面板"即可视化阅读
 - 位置推导:`/ql-next`(只读零副作用)
 

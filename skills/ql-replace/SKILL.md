@@ -1,25 +1,13 @@
 ---
 name: ql-replace
 description: "替换功能——用新实现置换既有功能:定位旧功能与调用方引用面,契约同步处置旧端点(deprecated 过渡或显式移除),增量构建,全量回归,更新章节。适合需求前后有差异、要换掉既有能力的场景;纯新增功能用 /ql-add。"
-argument-hint: "<替换描述(替换哪个功能 + 新行为)> [--at <章节|资源>] [--strategy deprecated|remove]"
-allowed-tools:
-  - Read
-  - Write
-  - Edit
-  - Bash
-  - Glob
-  - Grep
-  - Agent
-  - CreateWorkflow
-  - TodoWrite
-  - AskUserQuestion
 ---
 
 <runtime_note>
 **Zcode:**
 - 增量构建复用 `Agent(subagent_type="ql-builder-coordinator", ...)`,任务范围 = 新端点 + 旧端点处置 + 调用方引用改写
 - 定位/策略有歧义时用 `AskUserQuestion`;不可用时按 Never-Ask 降级:取证据最强的单一匹配;策略默认 deprecated(永远不为用户默认选择 remove)
-- **ZCode Dynamic Workflow 联动**：当用户显式要求使用工作流（如“用工作流跑 `/ql-replace`”）时，调用 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-replace.dwf.ts", args: { targets, requirement, changeId, testCmd, blastScript: "<插件路径>/scripts/blast-radius.mjs", reviewPackScript: "<插件路径>/scripts/review-pack.mjs", changeDeltaScript: "<插件路径>/scripts/change-delta.mjs" } })`，启用爆炸半径两跳依赖表、全量回归硬门控与旧痕迹残留专项评审
+- **ZCode Dynamic Workflow 联动（默认启用）**：用户调用本技能即视为授权启动动态工作流——**优先按名调用** `CreateWorkflow({ saved: { name: "ql-replace", args: { targets, requirement, changeId, testCmd } } })`（saved 免加载 dynamic-workflows 技能、免占位符渲染，最稳）；仅当按名调用失败时回退 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-replace.dwf.ts", args: { targets, requirement, changeId, testCmd } })`（path 方式须先加载 dynamic-workflows 技能）。启用爆炸半径两跳依赖表、全量回归硬门控与旧痕迹残留专项评审。
 </runtime_note>
 
 <context>

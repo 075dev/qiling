@@ -1,25 +1,13 @@
 ---
 name: ql-add
 description: "加功能——把新功能补进现有项目:定位到章节体系中的位置(可指定,或自动判断),更新契约,增量构建,更新对应章节文档。适合在已用器灵工作流的项目上追加功能。"
-argument-hint: "<功能描述> [--at <章节|资源>]"
-allowed-tools:
-  - Read
-  - Write
-  - Edit
-  - Bash
-  - Glob
-  - Grep
-  - Agent
-  - CreateWorkflow
-  - TodoWrite
-  - AskUserQuestion
 ---
 
 <runtime_note>
 **Zcode:**
 - 增量构建复用 `Agent(subagent_type="ql-builder-coordinator", ...)`,任务范围限定为新端点/事件
 - 定位有歧义时用 `AskUserQuestion`;不可用时按 Never-Ask 降级(证据最强的单一匹配;全新领域默认新建章节)
-- **ZCode Dynamic Workflow 联动**：当用户显式要求使用工作流（如“用工作流跑 `/ql-add`”）时，调用 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-add.dwf.ts", args: { feature, changeId, testCmd, reviewDepth, changeDeltaScript: "<插件路径>/scripts/change-delta.mjs", reviewPackScript: "<插件路径>/scripts/review-pack.mjs" } })`，获得增量草案预览、聚焦实现、全量验证门控与预打包评审闭环
+- **ZCode Dynamic Workflow 联动（默认启用）**：用户调用本技能即视为授权启动动态工作流——**优先按名调用** `CreateWorkflow({ saved: { name: "ql-add", args: { feature, changeId, testCmd, reviewDepth } } })`（saved 免加载 dynamic-workflows 技能、免占位符渲染，最稳）；仅当按名调用失败时回退 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-add.dwf.ts", args: { feature, changeId, testCmd, reviewDepth } })`（path 方式须先加载 dynamic-workflows 技能）。获得增量草案预览、聚焦实现、全量验证门控与预打包评审闭环。
 </runtime_note>
 
 <context>

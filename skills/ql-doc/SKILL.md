@@ -1,14 +1,6 @@
 ---
 name: ql-doc
 description: "章节留档生成——基于 openapi + 构建报告,产出 .qiling/docs/ 下的章节文档与索引(API 文档 + 开发流程留档)"
-argument-hint: "[--preview | --regenerate-all]"
-allowed-tools:
-  - Read
-  - Write
-  - Bash
-  - Glob
-  - Grep
-  - AskUserQuestion
 ---
 
 <runtime_note>

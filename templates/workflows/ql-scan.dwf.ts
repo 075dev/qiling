@@ -5,7 +5,7 @@ args:
   docsmapScript:
     type: string
     description: 器灵 docsmap.mjs 脚本路径（缺省指向插件自带脚本）
-    default: __QL_PLUGIN_ROOT__/scripts/docsmap.mjs
+    default: __QL_PLUGIN_ROOT__/scripts/docs/docsmap.mjs
   force:
     type: boolean
     description: 是否强制覆盖已存在的起步章（manual 保护区自动保留）

@@ -307,8 +307,12 @@ function checkLayering(manifest, root = process.cwd()) {
     const FORBIDDEN_FROM_DOMAIN = [/\.\.\/(docs|panel|maintenance|verify)\//g];
     const domainDirs = subLayerOf.get('domain') || [];
     let scanned = 0;
+    let selfSkipped = false;
     for (const dir of domainDirs) {
       for (const f of collectCodeFiles(dir, 40)) {
+        // 自扫描悖论处理:审阅器不扫描自身(其源码含检测规则的示例字符串,会自命中造成误报)
+        const isSelf = f.replace(/\\/g, '/').endsWith('ddd-review.mjs');
+        if (isSelf) { selfSkipped = true; continue; }
         const raw = readSafe(f);
         if (!raw) continue;
         scanned++;
@@ -339,12 +343,16 @@ function checkLayering(manifest, root = process.cwd()) {
       };
     }
     const penalty = findings.reduce((acc, f) => acc + (f.severity === 'critical' ? 20 : 10), 0);
+    const unverified = selfSkipped
+      ? ['审阅器自身源码(ddd-review.mjs)不参与自扫描——其源码含检测规则示例字符串会自命中,依赖方向对该文件未验证']
+      : [];
     return {
       dimension: 'layering',
       score: clampScore(100 - penalty),
       findings,
       checked: true,
       stats: { layers: layersIdentified, subdirs: subDirModules.length, engineFilesScanned: scanned },
+      unverified,
     };
   }
 

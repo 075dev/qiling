@@ -1,20 +1,11 @@
 ---
 name: ql-deliver
 description: "交付——提交 PR、归档构建产物、推进到下一阶段"
-argument-hint: ""
-allowed-tools:
-  - Read
-  - Bash
-  - Grep
-  - Glob
-  - Write
-  - CreateWorkflow
-  - AskUserQuestion
 ---
 
 <runtime_note>
 **Zcode:**
-- **ZCode Dynamic Workflow 联动**：当用户显式要求使用工作流（如“用工作流跑 `/ql-deliver`”）时，调用 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-deliver.dwf.ts", args: { verifyScript, reviewDepth, reviewPackScript: "<插件路径>/scripts/review-pack.mjs", changeDeltaScript: "<插件路径>/scripts/change-delta.mjs" } })`，强制执行工作区洁净度检查、在途变更冲突检查、确定性验证门与预打包独立评审双门并产出交付报告卡片
+- **ZCode Dynamic Workflow 联动（默认启用）**：用户调用本技能即视为授权启动动态工作流——**优先按名调用** `CreateWorkflow({ saved: { name: "ql-deliver", args: { verifyScript, reviewDepth } } })`（saved 免加载 dynamic-workflows 技能、免占位符渲染，最稳）；仅当按名调用失败时回退 `CreateWorkflow({ path: "<插件路径>/templates/workflows/ql-deliver.dwf.ts", args: { verifyScript, reviewDepth } })`（path 方式须先加载 dynamic-workflows 技能）。强制工作区洁净度检查、在途变更冲突检查、双门与交付报告卡片。
 </runtime_note>
 
 <objective>

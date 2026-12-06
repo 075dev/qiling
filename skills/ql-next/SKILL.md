@@ -1,13 +1,6 @@
 ---
 name: ql-next
 description: "下一步提示——凡不确定该做什么时使用:从磁盘产物与 git 事实推导当前位置,给出一条主推荐的下一步命令。只读零副作用,不自动执行。"
-argument-hint: ""
-allowed-tools:
-  - Read
-  - Bash
-  - Glob
-  - Grep
-  - AskUserQuestion
 ---
 
 <runtime_note>

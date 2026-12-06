@@ -5,6 +5,34 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.36.0] - 2026-12-06
+
+### `/ql-*` 动态工作流默认调起修复——按名实跑三轮暴露四个运行层问题
+
+**背景:** 用户使用 `/ql-ddd` 时工作流未被调起。独立调查确认根因：7 个 skill 的联动段写成"用户显式要求使用工作流才启动"，且只给了最难成功的 `path + <插件路径>` 方式（未渲染占位符 + 须先加载 dynamic-workflows 技能），最稳的按名调用只字未提；`<process>` 段与 `ql-ddd.dwf.ts` 模板停在 D26 讨论会升级之前。
+
+### 变更
+
+- **7 个 skill 联动段改为「默认启用」**：调用本技能即视为授权启动动态工作流，**优先按名调用** `CreateWorkflow({ saved: { name: "ql-*", args } })`（免加载 dynamic-workflows 技能、免占位符渲染）；path 方式降级为回退。工作流跑确定性段，**交互段（AskUserQuestion）由主会话接手**——ql-ddd 明确"工作流完成后主会话必须接 D26 讨论会"
+- **`ql-ddd.dwf.ts` 对齐 D26**：description/whenToUse 反映讨论会分工；结论段带"主会话必做"指引
+- **`skills/ql-ddd` 的 `<process>` 段**：补工作流分支（默认）与内联回退分支（含 3.5 讨论会步骤）
+- **12 个 skill 清理 ZCode 不解析的 frontmatter 键**（`allowed-tools` / `argument-hint`——官方只认 name/description/when_to_use/license/metadata）
+- **`ql-scan.dwf.ts` 漏网路径修复**：docsmapScript 指向 `scripts/docs/docsmap.mjs`（步骤 3 移位漏改，转发会 404）
+
+### 按名实跑三轮暴露并修复的运行层问题（静态检查测不到）
+
+| 轮次 | 暴露问题 | 修复 |
+|------|----------|------|
+| 1 | 稳定入口 shim 平铺，但模板 args default 渲染为「稳定入口 + 完整子路径」→ Cannot find module | 稳定入口**镜像源码子目录结构**（`scripts/engine/…`），清理旧平铺 shim |
+| 2 | 镜像后 shim 用固定层数定位 root.json 失效 → 稳定入口损坏 | shim 改为**向上查找** root.json（最多 6 层，深度不定时稳健） |
+| 3 | 链路全通，但审阅器自扫描命中自身源码里的检测规则示例字符串 → 3 条 inverted-dependency 误报 | **自扫描悖论处理**：审阅器不扫描自身文件（ddd-review.mjs），并在 unverified 诚实标注"依赖方向对该文件未验证" |
+
+### 验证
+
+- 第三次按名实跑全链路打通：`saved: { name: "ql-ddd" }` → 编译 → 镜像转发器 → 引擎脚本 → 报告 artifact，结论带 D26 主会话指引
+- `/ql-ddd` 体检复检 100/100（自扫描误报清零）；ddd-review 自测 40 项断言绿；全套自检绿
+- 版本五处 0.36.0；契约 1.9.1（无端点变更）
+
 ## [0.35.0] - 2026-12-06
 
 ### 本项目 DDD 化改造落地——讨论会（D26）首次完整闭环
