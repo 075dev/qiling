@@ -31,9 +31,9 @@ manifest 中的 4 个顶层模块按**交付物类型**分包,这是 ZCode 插�
 
 | 模块 | 角色 | 依赖(manifest `depends_on`) |
 |------|------|------------------------------|
-| `skills/` | 命令面(11 个工作流技能定义) | workflows, scripts, mcp |
-| `workflows/` | 规程层(13 份流程编排文档) | scripts |
-| `scripts/` | 确定性脚本(14 个纯 ESM CLI 工具) | mcp, skills, workflows |
+| `skills/` | 命令面(12 个工作流技能,实盘 2026-12-06) | workflows, scripts, mcp |
+| `workflows/` | 规程层(14 份流程编排文档,实盘 2026-12-06) | scripts |
+| `scripts/` | 确定性脚本(20 个纯 ESM CLI 工具,实盘 2026-12-06) | mcp, skills, workflows |
 | `mcp/` | MCP stdio 服务端(含 vendored mermaid) | (无) |
 
 DDD 的 `domain → application → infrastructure` 单向判据针对的是业务系统分层;对命令式 CLI 插件强行引入 `src/domain` 等目录属于**伪改造**:不消除任何真实病灶,反而破坏"零依赖、脚本自包含"的技术栈红线。因此本方案**不建议任何目录层级的结构性重构**。
@@ -111,3 +111,5 @@ graph TD
 ## 方案备注(执行留痕区)
 
 - [2026-12-05] 初版方案生成:综合 90/100(等级 A),唯一 finding 为 info 级 `no-layer-structure`;结论为不建议结构性重构,任务 1(人工定性)/ 任务 2(可选演进)均未执行。
+- [2026-12-06] 复跑留痕:源码演进至 0.34.0 后重跑 `/ql-ddd`,结论与初版完全一致(90/A、critical 0 / warning 0 / info 1),方案正文复核后仍然成立;顺手校正 2.1 表格数字至实盘(skills 12 / workflows 14 / scripts 20)。manifest.json 拆解自 2026-12-01(0.26.0 前),模块边界与依赖边未漂移、67 条 file:line 锚点经 docsmap 实盘校验全绿,故本轮未强制重扫;职责文本中的数量描述待下次 `/ql-scan --force` 更新。
+- [2026-12-06] **任务 1 完成(用户确认)**:manifest 中 `scripts → skills / workflows / mcp` 三组反向边定性为**工具→数据关系**——scripts 读取/校验/安装 skills 与 workflows 的文档工件并复用 mcp 的 vendored 产物(mermaid/js-yaml),属数据流向,非运行时循环依赖;模块级"skills↔scripts 双向环"据此消除。此定性供蓝图 T2(上下文协作机制)引用。

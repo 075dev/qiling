@@ -17,7 +17,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(__dirname, '..');
+const ROOT = join(__dirname, '..', '..');
 const SANDBOX = join(ROOT, '.tmp', 'flow-verify');
 
 // 版本号单一来源:package.json(禁止硬编码,与 docsmap 同纪律)

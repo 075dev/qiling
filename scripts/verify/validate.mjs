@@ -18,7 +18,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(__dirname, '..');
+const ROOT = join(__dirname, '..', '..');
 
 const errors = [];
 const warnings = [];
@@ -278,7 +278,7 @@ check(existsSync(join(ROOT, 'scripts/chapter-render.mjs')), 'scripts/chapter-ren
 check(existsSync(join(ROOT, 'scripts/docsmap.mjs')), 'scripts/docsmap.mjs 必须存在(文档树渲染)');
 check(existsSync(join(ROOT, 'scripts/docsmap-manifest.mjs')), 'scripts/docsmap-manifest.mjs 必须存在(通用清单校验与渲染)');
 check(existsSync(join(ROOT, 'scripts/migrate.mjs')), 'scripts/migrate.mjs 必须存在(升级迁移引擎)');
-check(existsSync(join(ROOT, 'scripts/flow-verify.mjs')), 'scripts/flow-verify.mjs 必须存在');
+check(existsSync(join(ROOT, 'scripts/verify/flow-verify.mjs')), 'scripts/verify/flow-verify.mjs 必须存在(验证器观测者目录)');
 check(existsSync(join(ROOT, 'scripts/jsonschema-check.mjs')), 'scripts/jsonschema-check.mjs 必须存在');
 check(existsSync(join(ROOT, 'scripts/build-prep.mjs')), 'scripts/build-prep.mjs 必须存在(构建前确定性预编译)');
 check(existsSync(join(ROOT, 'scripts/review-pack.mjs')), 'scripts/review-pack.mjs 必须存在(评审前确定性预打包与静态预检)');

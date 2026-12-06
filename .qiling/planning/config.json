@@ -36,5 +36,13 @@
     "always_confirm_destructive": true,
     "always_confirm_external_services": true
   },
-  "response_language": "zh-CN"
+  "response_language": "zh-CN",
+  "ddd": {
+    "enabled": true,
+    "mode": "full",
+    "scope": "ddd-blueprint",
+    "verdict": "full",
+    "assessed_at": "2026-12-06T00:00:00.000Z",
+    "blueprint": ".qiling/planning/context/ddd-blueprint.md"
+  }
 }

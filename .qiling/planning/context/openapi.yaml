@@ -73,7 +73,7 @@
 #     修复 ql-build.dwf.ts 的 world.read→files.read 与字面量 phase() 等编译规范问题,
 #     升级 ql-deliver.dwf.ts / ql-scan.dwf.ts 接入 review-pack/change-delta/工作区洁净度与标准返回结构,
 #     新增 ql-add.dwf.ts / ql-replace.dwf.ts / ql-fix.dwf.ts 三套工作流模板(共 6 套),
-#     在全部 6 个 SKILL 补齐 CreateWorkflow 跨项目绝对路径传参联动,并在 scripts/validate.mjs
+#     在全部 6 个 SKILL 补齐 CreateWorkflow 跨项目绝对路径传参联动,并在 scripts/verify/validate.mjs
 #     落地 9 项 .dwf.ts 编译规则静态门控(D18)
 #   - Q: 2026-12-03 remove-legacy-aliases 退役?→ A: 按用户显式指令彻底删除 0.6 及更早的
 #     4 个已更名旧别名命令(ql-chapter / ql-discuss / ql-docsmap / ql-ship)并移除契约中的
@@ -451,7 +451,7 @@ paths:
       tags: [scripts]
       summary: 插件包完整性校验(package.json / capability.json / 目录对应 / 引用一致)
       description: |
-        node scripts/validate.mjs —— 校验九项:package.json、capability.json、
+        node scripts/verify/validate.mjs —— 校验九项:package.json、capability.json、
         plugin.json 合法;commands/ 与 skills/ 对应;workflows/ 存在;agents/
         与 templates/ 存在;子智能体引用一致;并行配置存在。退出码非 0 = 失败。
       responses:
@@ -467,7 +467,7 @@ paths:
       tags: [scripts]
       summary: 流程模拟验证——隔离目录中模拟完整三步循环
       description: |
-        npm run verify:flow(node scripts/flow-verify.mjs)——模拟
+        npm run verify:flow(node scripts/verify/flow-verify.mjs)——模拟
         ql-design → ql-build → ql-deliver:检查输入文件存在、工作流门控
         可执行、产出路径可写;不实际派发 Agent。
       responses:
@@ -830,7 +830,7 @@ paths:
     post:
       tags: [scripts]
       summary: UI 面板冒烟(ui-smoke.mjs,真起服务端走 MCP 握手→工具→资源 20 项断言)
-      description: node scripts/ui-smoke.mjs —— MCP 服务端到端冒烟。
+      description: node scripts/verify/ui-smoke.mjs —— MCP 服务端到端冒烟。
       responses:
         '200':
           description: 断言全部通过(退出码 0)

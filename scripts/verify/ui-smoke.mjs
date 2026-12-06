@@ -13,7 +13,7 @@ import { spawn } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const serverPath = join(ROOT, 'mcp', 'server.mjs');
 
 const child = spawn(process.execPath, [serverPath], {

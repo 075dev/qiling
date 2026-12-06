@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const DOCSMAP = join(__dirname, 'docsmap.mjs');
+const DOCSMAP = join(__dirname, '..', 'docsmap.mjs');
 
 let passed = 0;
 let failed = 0;
