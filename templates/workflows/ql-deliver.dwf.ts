@@ -13,11 +13,11 @@ args:
   reviewPackScript:
     type: string
     description: 器灵 review-pack.mjs 脚本路径（缺省指向插件自带脚本）
-    default: __QL_PLUGIN_ROOT__/scripts/review-pack.mjs
+    default: __QL_PLUGIN_ROOT__/scripts/engine/review-pack.mjs
   changeDeltaScript:
     type: string
     description: 器灵 change-delta.mjs 脚本路径（缺省指向插件自带脚本）
-    default: __QL_PLUGIN_ROOT__/scripts/change-delta.mjs
+    default: __QL_PLUGIN_ROOT__/scripts/engine/change-delta.mjs
 */
 
 const QL_PLUGIN_ROOT = "__QL_PLUGIN_ROOT__";

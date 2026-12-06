@@ -13,7 +13,7 @@ args:
   dddScript:
     type: string
     description: 器灵 ddd-review.mjs 脚本路径（缺省指向插件自带脚本）
-    default: __QL_PLUGIN_ROOT__/scripts/ddd-review.mjs
+    default: __QL_PLUGIN_ROOT__/scripts/engine/ddd-review.mjs
 */
 
 const QL_PLUGIN_ROOT = "__QL_PLUGIN_ROOT__";

@@ -48,13 +48,17 @@ const PLACEHOLDER = '__QL_PLUGIN_ROOT__';
 const STABLE_DIR_NAME = 'qiling';
 const MANIFEST_NAME = 'manifest.json';
 
-/** 转发器 shim:把调用原样转发给 root.json 指向的真实脚本(同名) */
-const SHIM_SOURCE = `#!/usr/bin/env node
-// 器灵工作流稳定入口转发器 —— 由 scripts/install-workflows.mjs 生成,请勿手改。
+/**
+ * 转发器 shim 模板:把调用原样转发给 root.json 指向的真实脚本(D27/DDD 蓝图步骤 2)。
+ * relPath 内嵌生成(如 "engine/build-prep.mjs")——scripts/ 物理拆上下文子目录后,
+ * basename 不再唯一对应 scripts/ 直属文件,转发必须携带子路径。
+ */
+const SHIM_TEMPLATE = `#!/usr/bin/env node
+// 器灵工作流稳定入口转发器 —— 由 scripts/maintenance/install-workflows.mjs 生成,请勿手改。
 // 存在意义:全局工作流文件不含插件版本号,插件升级只需重写同目录 root.json。
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const self = fileURLToPath(import.meta.url);
@@ -66,15 +70,20 @@ try {
   console.error('[器灵] 稳定入口损坏,无法读取 ' + rootJsonPath + ':' + err.message);
   process.exit(1);
 }
-const target = join(pluginRoot, 'scripts', basename(self));
+const relPath = '__QL_REL_PATH__';
+const target = join(pluginRoot, 'scripts', relPath);
 const result = spawnSync(process.execPath, [target, ...process.argv.slice(2)], { stdio: 'inherit' });
 if (result.error) {
   console.error('[器灵] 转发失败(' + target + '):' + result.error.message);
-  console.error('        修复:重跑 node <插件>/scripts/install-workflows.mjs --refresh');
+  console.error('        修复:重跑 node <插件>/scripts/maintenance/install-workflows.mjs --refresh');
   process.exit(1);
 }
 process.exit(result.status === null ? 1 : result.status);
 `;
+
+function shimSource(relPath) {
+  return SHIM_TEMPLATE.replace("'__QL_REL_PATH__'", JSON.stringify(relPath));
+}
 
 function toPosix(p) {
   return p.replace(/\\/g, '/').replace(/\/+$/, '');
@@ -94,10 +103,10 @@ function listTemplates() {
   return readdirSync(TEMPLATES_DIR).filter((f) => f.endsWith('.dwf.ts')).sort();
 }
 
-/** 从模板里提取被引用的插件脚本名(去重排序) */
+/** 从模板里提取被引用的插件脚本相对路径(含上下文子目录,如 engine/build-prep.mjs;去重排序) */
 export function collectScriptNames(templateSources) {
   const names = new Set();
-  const re = new RegExp(`${PLACEHOLDER}/scripts/([A-Za-z0-9._-]+\\.mjs)`, 'g');
+  const re = new RegExp(`${PLACEHOLDER}/scripts/([A-Za-z0-9._/-]+\\.mjs)`, 'g');
   for (const src of templateSources) {
     for (const m of src.matchAll(re)) names.add(m[1]);
   }
@@ -161,10 +170,13 @@ function writeStableEntry({ stableDir, pluginRoot, scriptNames, scope }) {
   };
   writeFileSync(join(stableDir, 'root.json'), JSON.stringify(rootJson, null, 2) + '\n', 'utf8');
 
-  for (const name of scriptNames) {
-    const dest = join(scriptsDir, name);
-    if (!existsSync(dest) || readFileSync(dest, 'utf8') !== SHIM_SOURCE) {
-      writeFileSync(dest, SHIM_SOURCE, 'utf8');
+  for (const relPath of scriptNames) {
+    // shim 文件名取 basename,内容内嵌子路径——scripts/ 拆上下文子目录后转发需携带相对路径
+    const dest = join(scriptsDir, basename(relPath));
+    const source = shimSource(relPath);
+    if (!existsSync(dest) || readFileSync(dest, 'utf8') !== source) {
+      mkdirSync(dirname(dest), { recursive: true });
+      writeFileSync(dest, source, 'utf8');
     }
   }
   return rootJson;
@@ -327,7 +339,8 @@ export function runInstall({
           );
         }
         for (const s of scriptNames) {
-          if (!existsSync(join(stableDir, 'scripts', s))) result.drifted.push(`稳定入口缺少转发器:${s}`);
+          const shimName = basename(s);
+          if (!existsSync(join(stableDir, 'scripts', shimName))) result.drifted.push(`稳定入口缺少转发器:${s}`);
         }
       }
     }
@@ -389,7 +402,7 @@ function runSelfTest() {
     const rootJson = JSON.parse(readFileSync(join(stableDir, 'root.json'), 'utf8'));
     assert(rootJson.plugin_root === toPosix(fakePluginRoot), 'root.json 应记录真实插件根');
     for (const s of installed.scripts) {
-      assert(existsSync(join(stableDir, 'scripts', s)), `应生成转发器 ${s}`);
+      assert(existsSync(join(stableDir, 'scripts', basename(s))), `应生成转发器 ${s}`);
     }
 
     // 4. 幂等

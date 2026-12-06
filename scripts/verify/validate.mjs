@@ -280,12 +280,12 @@ check(existsSync(join(ROOT, 'scripts/docsmap-manifest.mjs')), 'scripts/docsmap-m
 check(existsSync(join(ROOT, 'scripts/migrate.mjs')), 'scripts/migrate.mjs 必须存在(升级迁移引擎)');
 check(existsSync(join(ROOT, 'scripts/verify/flow-verify.mjs')), 'scripts/verify/flow-verify.mjs 必须存在(验证器观测者目录)');
 check(existsSync(join(ROOT, 'scripts/jsonschema-check.mjs')), 'scripts/jsonschema-check.mjs 必须存在');
-check(existsSync(join(ROOT, 'scripts/build-prep.mjs')), 'scripts/build-prep.mjs 必须存在(构建前确定性预编译)');
-check(existsSync(join(ROOT, 'scripts/review-pack.mjs')), 'scripts/review-pack.mjs 必须存在(评审前确定性预打包与静态预检)');
-check(existsSync(join(ROOT, 'scripts/blast-radius.mjs')), 'scripts/blast-radius.mjs 必须存在(爆炸半径影响面分析,D16)');
-check(existsSync(join(ROOT, 'scripts/change-delta.mjs')), 'scripts/change-delta.mjs 必须存在(增量规格草案与归并引擎,D17)');
+check(existsSync(join(ROOT, 'scripts/engine/build-prep.mjs')), 'scripts/engine/build-prep.mjs 必须存在(构建前确定性预编译)');
+check(existsSync(join(ROOT, 'scripts/engine/review-pack.mjs')), 'scripts/engine/review-pack.mjs 必须存在(评审前确定性预打包与静态预检)');
+check(existsSync(join(ROOT, 'scripts/engine/blast-radius.mjs')), 'scripts/engine/blast-radius.mjs 必须存在(爆炸半径影响面分析,D16)');
+check(existsSync(join(ROOT, 'scripts/engine/change-delta.mjs')), 'scripts/engine/change-delta.mjs 必须存在(增量规格草案与归并引擎,D17)');
 check(existsSync(join(ROOT, 'scripts/install-workflows.mjs')), 'scripts/install-workflows.mjs 必须存在(ZCode 工作流投放器,D21)');
-check(existsSync(join(ROOT, 'scripts/ddd-review.mjs')), 'scripts/ddd-review.mjs 必须存在(DDD 四维度结构审阅,D20)');
+check(existsSync(join(ROOT, 'scripts/engine/ddd-review.mjs')), 'scripts/engine/ddd-review.mjs 必须存在(DDD 四维度结构审阅,D20)');
 
 // 10b. 工作流投放机制口径(D21):ZCode 只扫描两处目录,插件包不被扫描
 {

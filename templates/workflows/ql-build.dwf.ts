@@ -17,11 +17,11 @@ args:
   prepScript:
     type: string
     description: 器灵 build-prep.mjs 脚本路径（缺省指向插件自带脚本；跨项目使用时保持默认即可）
-    default: __QL_PLUGIN_ROOT__/scripts/build-prep.mjs
+    default: __QL_PLUGIN_ROOT__/scripts/engine/build-prep.mjs
   reviewPackScript:
     type: string
     description: 器灵 review-pack.mjs 脚本路径（缺省指向插件自带脚本）
-    default: __QL_PLUGIN_ROOT__/scripts/review-pack.mjs
+    default: __QL_PLUGIN_ROOT__/scripts/engine/review-pack.mjs
 */
 
 const QL_PLUGIN_ROOT = "__QL_PLUGIN_ROOT__";
