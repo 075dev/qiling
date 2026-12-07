@@ -3,9 +3,9 @@ chapter_id: "chapter-15"
 title: "ql-ddd · DDD 结构审阅"
 feature: "ql-ddd"
 part: "第四篇 · 支撑技能"
-generated_at: "2026-12-04T00:00:00Z"
-generated_by: "器灵工作流 v0.27.0 / ql-add add-008 章节同步"
-ql_version: "0.27.0"
+generated_at: "2026-12-07T00:00:00Z"
+generated_by: "器灵工作流 v0.37.0 / ql-add add-015 章节同步"
+ql_version: "0.37.0"
 last_mapped_commit: "be6c5c2"
 status: "current"
 ---
@@ -43,11 +43,24 @@ status: "current"
 | 维度 | 确定性检查项 |
 |------|--------------|
 | `boundaries` 限界上下文边界 | 技术层命名分包、上帝模块(出度+入度双高)、伪共享内核(通用命名被多模块依赖)、模块职责文本重叠(Jaccard ≥ 0.5) |
-| `layering` 分层与依赖方向 | 识别 domain/application/infrastructure 分层、反向依赖(内层依赖外层)、循环依赖(图 DFS 找环) |
+| `layering` 分层与依赖方向 | 识别 domain/application/infrastructure 分层、反向依赖(内层依赖外层)、循环依赖(图 DFS 找环)、**跨模块绕过 `public/` 直连私有实现**(`cross-module-private-import`,D28) |
 | `tactical` 战术建模要素 | 词法识别聚合根 / 值对象 / 领域服务 / 仓储 / 领域事件,检出贫血领域模型与关键要素缺失 |
 | `ubiquitous` 通用语言一致性 | 内置同义词组术语漂移、命名风格混用(snake / kebab / camel / Pascal) |
 
 **评分规则:** 每维度从 100 分起扣(critical −20~25、warning −8~12、info −3~4),综合分 = 各维度均分;等级 ≥85 = A、≥70 = B、≥55 = C、否则 D。
+
+### 1.1 依赖铁律的确定性护栏(D28)
+
+`layering` 维度内含一条专治「跨模块绕过契约」的规则,是「跨模块只允许 import 对方 `public/`」这条铁律的可执行化:
+
+| 情形 | 严重度 | 理由 |
+|------|--------|------|
+| 跨模块 import 命中对方 `domain` / `infrastructure` / `internal-*`,且对方**确有** `public/` 目录 | critical | 有契约却绕过,内部实现被外部焊死 |
+| 同上,但对方**尚无** `public/` 目录 | info | 缺契约目录,提示建立,不判违规 |
+| 同模块内部访问私有目录 / 纯 `import type` / 走对方 `public/` | 不报 | 合法 |
+| 路径别名(`@/`、`~/`)、动态 `import()` | 计入 `unverified` | 静态不可解析,不冒充已检查 |
+
+证据带 `file:line`,复检时可直接对比违规条数是否下降。支持 ES import / export-from / require / Python / Go / Java·Kotlin 等 import 形态。
 
 **与相邻命令的分界(不要串门):**
 
@@ -102,7 +115,29 @@ npm scripts:`npm run ddd`(审阅)、`npm run ddd:test`(脚本自测)。
 
 生成后可派 `ql-reviewer` 做独立复核(全新上下文,只读),重点核对:方案是否对症、步骤是否可执行、是否遗漏 critical、是否擅自扩大范围。
 
-### 3.4 自定义同义词组
+### 3.4 DDD 改造讨论会(七主题)
+
+体检与方案只是开场。DDD 是**整个设计结构的变更**,必须反复探讨才能收敛——因此审阅后进入七主题讨论会,每个主题经用户确认收敛才进下一个,产出实时写入《DDD 改造蓝图》(`context/ddd-blueprint.md`,九章,draft→frozen):
+
+| 主题 | 讨论什么 | 蓝图落点 |
+|------|----------|----------|
+| T1 子域分类 | 核心域/支撑域/通用域,各自投入档位 | 第二章 |
+| T2 上下文与目标结构 | 拆几个上下文、**每个不负责什么**、上下文间怎么协作 | 第三章(含 Mermaid) |
+| T3 领域契约 | 每上下文对外暴露什么、禁止外部做什么、不变量是什么 | 第四章 |
+| T4 通用语言 | 核心概念定名、同义词收敛 | 第五章 |
+| T5 聚合边界 | 三问判据:哪些状态必须一起成立?谁是唯一管理者?绕过会破坏什么? | 第六章 |
+| T6 目录与依赖铁律 | 目标目录、跨模块只 import `public/`、语言机制选型 | 第七章 |
+| T7 端到端走查 + 路线图 | 一个真实功能走全链路验证蓝图自洽;分步改造顺序与回滚 | 第九章 + 第八章 |
+
+**T3 领域契约**用 `skills/ql-ddd/references/domain-contract-template.md` 的六节模板,硬约束:公开入口 3~8 个、接口名表达业务意图而非 CRUD、只读 View 与内部状态分离、**「不负责/禁止外部」栏必须非空**。
+
+**T5 聚合边界**用 `references/ddd-concepts.md` 的三问判据。三问都答「没有必须一起成立」的模块,**明确写进蓝图「无聚合」**,不为了形式硬造一个。
+
+**T7 端到端走查**是蓝图的验收闸:挑一个真实功能走一遍各上下文职责 → 交换的数据/事件 → **至少一条严禁跨越的边界在 Mermaid 时序图中体现** → 自洽结论。走不通说明前面某章有漏洞,回对应主题重谈。
+
+**冻结前自检清单**(七主题全收敛 + 九章自检全绿才允许冻结,禁止带病冻结)通过后,蓝图 `status=frozen`,**此时才写** `config.json` 的 `ddd` 偏好——讨论中不写,避免半成品决策泄漏到 build/review。
+
+### 3.5 自定义同义词组
 
 内置同义词组是有限词表。业务术语特殊时,在 `.qiling/planning/config.json` 追加:
 
@@ -121,6 +156,7 @@ npm scripts:`npm run ddd`(审阅)、`npm run ddd:test`(脚本自测)。
         │
         ├─→ checkBoundaries  模块名/路径/职责文本/依赖边 → 边界病灶
         ├─→ checkLayering    path 分层识别 + 依赖边 DFS → 反向/循环依赖
+        │                    + checkCrossModuleImports → 跨模块私有 import(D28)
         ├─→ checkTactical    词法扫描源码关键要素 → 战术建模完整度
         └─→ checkUbiquitous  同义词组 + 命名风格 → 术语漂移
         │
@@ -128,7 +164,8 @@ npm scripts:`npm run ddd`(审阅)、`npm run ddd:test`(脚本自测)。
    评分(每维 100 起扣,均分定级)
         │
         ├─→ ddd-report.json + chapter-NN-ddd-audit.md(确定性)
-        └─→ AI 重构方案(需要语义判断的部分)
+        ├─→ AI 重构方案(需要语义判断的部分)
+        └─→ DDD 改造讨论会 T1-T7 → 《DDD 改造蓝图》(九章,冻结制)
 ```
 
 **为什么确定性能扛住:** 四维度中边界/分层/术语三项完全可由清单与词法判定,零 LLM 探索开销;只有"战术建模是否贴合业务语义"需要 AI 辅助判断——而这一步只在**写方案**时发生,不在体检时发生。
@@ -156,10 +193,11 @@ npm scripts:`npm run ddd`(审阅)、`npm run ddd:test`(脚本自测)。
 
 ## 本章小结
 
-- `/ql-ddd` = **四维度确定性体检 + AI 重构方案**,诊断与落地严格分家:审阅不动代码,改造走 `/ql-add` / `/ql-replace`。
+- `/ql-ddd` = **四维度确定性体检 + AI 重构方案 + 七主题改造讨论会**,诊断与落地严格分家:审阅不动代码,改造走 `/ql-add` / `/ql-replace`。
 - 复用 `ql-scan` 的 `manifest.json` 作为唯一数据源,避免重复解析;四维度中三项零 LLM 开销。
 - 每条发现带 `file:line` 或模块路径证据;无法判定的进 `unverified`,不冒充"全绿"。
-- 复核闭环:改造后重跑,对比综合得分与严重问题数,确认结构健康度真实提升而非仅移动了问题位置。
+- 依赖铁律(`cross-module-private-import`)是"跨模块只 import 对方 `public/`"的可执行化,复检时可直接对比违规条数。
+- 复核闭环:改造后重跑,对比综合得分、严重问题数与跨模块私有 import 违规数,确认结构健康度真实提升而非仅移动了问题位置。
 
 **下一章:** 第 16 章 · DDD 结构审阅(本仓库实盘审阅快照)。
 
@@ -169,15 +207,17 @@ npm scripts:`npm run ddd`(审阅)、`npm run ddd:test`(脚本自测)。
 - **精度修正:** 上帝模块阈值首版误报本仓库 `scripts` 模块为 critical,收紧出度/入度阈值后误报消除(得分 90 / A 级 / 1 条 info)。
 - **文档树适配:** 审阅章骨架对齐 `docsmap --check` 的最小骨架;审阅章复用同号原地覆写,避免反复审阅在 `chapters/` 累积重复章节。
 - **bugfix-002(2026-12-05):** 动态工作流模板(7 套)占位符守卫字面量补显式 `: string` 注解——省略时 TS 字面量狭窄推断使渲染后 `QL_PLUGIN_ROOT === marker` 成无重叠类型比较(TS2367),saved 调用编译失败且 `--check` 测不到编译层;`install-workflows.mjs` 自测新增全模板回归锁定断言(注解必须存在 + 无注解必须不存在),revert 任一模板自测即红。
+- **0.37.0(add-015):** 吸收「领域模块化设计」方法论——新增三份 references(`domain-contract-template.md` / `module-structure-template.md` / `ddd-concepts.md`);讨论会 5 主题扩到 7 主题(T3 领域契约、T6 目录与依赖铁律为新增,T7 走查并入路线图);蓝图模板 6 章扩到 9 章;新增冻结前自检清单;`ddd-review.mjs` 的 `layering` 维度新增 `cross-module-private-import` 规则(自测 47 项,新增 8 项断言);契约 1.9.1→1.10.0,决策 D28。
 
 ## 附录 B · 演进史(只增不清)
 
 | 日期 | 变更 | 轮次 |
 |------|------|------|
 | 2026-12-04 | 0.27.0:新增 DDD 四维度结构审阅;契约 30→32 端点(1.1.0),决策 D20 | add-008 |
+| 2026-12-07 | 0.37.0:讨论会 5→7 主题(新增领域契约、目录与依赖铁律、端到端走查);依赖铁律做成确定性规则;契约 1.10.0,决策 D28 | add-015 |
 
 ## 附录 C · 数据来源与验证
 
-- 能力清单:`commands/ql-ddd.md`(命令面)、`workflows/ddd.md`(流程)、`scripts/ddd-review.mjs`(确定性层:四 check 函数 + 评分 + 章节渲染)、`package.json`(npm scripts)、`.qiling/planning/context/openapi.yaml`(契约 1.1.0)。
+- 能力清单:`commands/ql-ddd.md`(命令面)、`workflows/ddd.md`(流程)、`scripts/engine/ddd-review.mjs`(确定性层:四 check 函数 + 跨模块 import 检查 + 评分 + 章节渲染)、`skills/ql-ddd/references/`(领域契约/模块结构/DDD 概念三份方法论)、`package.json`(npm scripts)、`.qiling/planning/context/openapi.yaml`(契约 1.10.0)。
 - 数据源:`.qiling/scan/manifest.json`(由 `/ql-scan` 两段式架构产出)。
 - 验证:`npm run ddd:test` 24/24;本仓库实盘审阅 90/100(A 级,1 条 info `no-layer-structure`);`npm run docsmap:check` 无漂移;`npm run validate` 0 错误 0 警告。

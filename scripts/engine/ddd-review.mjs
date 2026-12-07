@@ -22,7 +22,7 @@
  */
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, rmSync, mkdtempSync } from 'node:fs';
-import { join, dirname, resolve, isAbsolute, extname, basename } from 'node:path';
+import { join, dirname, resolve, isAbsolute, extname, basename, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 
@@ -67,6 +67,199 @@ const TACTICAL_KEYWORDS = {
   repository: /(repository|Repository|仓储)/,
   domainEvent: /(domain_?event|domainEvent|DomainEvent|领域事件)/i,
 };
+
+// ---------- 跨模块私有 import 检测(D28:依赖铁律) ----------
+
+/** 对外契约目录名:跨模块 import 只允许命中这些段 */
+const PUBLIC_SEGMENTS = /^(public|contract|contracts|api|dto|views?|ports?)$/i;
+/** 模块私有子目录名:跨模块命中即为绕过契约 */
+const PRIVATE_SEGMENTS = /^(domain|domains|entities|aggregates|model|models|infrastructure|infra|adapter|adapters|persistence|repository|repositories|internal|internals|internal-[a-z0-9-]+)$/i;
+
+/**
+ * 各语言的 import/require 语句提取(保守词法,零依赖)。
+ * 每条捕获 [导入路径, 是否 type-only]。
+ */
+const IMPORT_PATTERNS = [
+  // ES import: import x from 'p' / import type {T} from 'p' / import 'p'
+  { re: /(?:^|\n)\s*import\s+(type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]/g, typeGroup: 1, pathGroup: 2 },
+  // export ... from 'p'
+  { re: /(?:^|\n)\s*export\s+(type\s+)?(?:\*|\{[\s\S]*?\})\s+from\s+['"]([^'"]+)['"]/g, typeGroup: 1, pathGroup: 2 },
+  // CommonJS: require('p')
+  { re: /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g, typeGroup: null, pathGroup: 1 },
+  // Python: from pkg.sub import X  /  import pkg.sub
+  { re: /(?:^|\n)\s*from\s+([A-Za-z_][\w.]*)\s+import\s+/g, typeGroup: null, pathGroup: 1, py: true },
+  { re: /(?:^|\n)\s*import\s+([A-Za-z_][\w.]*)/g, typeGroup: null, pathGroup: 1, py: true },
+  // Go: import "p" 与 import ( "p" ... )
+  { re: /(?:^|\n)\s*import\s+(?:[\w.]+\s+)?["`]([^"`]+)["`]/g, typeGroup: null, pathGroup: 1 },
+  // Java/Kotlin: import a.b.C
+  { re: /(?:^|\n)\s*import\s+(?:static\s+)?([\w.]+)/g, typeGroup: null, pathGroup: 1, java: true },
+];
+
+/** 把 import 路径解析为相对项目根的路径段数组;无法解析(外部包/别名)返回 null */
+function resolveImportSegments(importPath, fromFileRel) {
+  const p = String(importPath || '').trim();
+  if (!p) return null;
+  // 相对路径:基于当前文件目录解析
+  if (p.startsWith('.')) {
+    const baseDir = dirname(fromFileRel);
+    const joined = join(baseDir, p).replace(/\\/g, '/');
+    // 归一化 . 与 ..
+    const segs = [];
+    for (const seg of joined.split('/')) {
+      if (seg === '' || seg === '.') continue;
+      if (seg === '..') segs.pop();
+      else segs.push(seg);
+    }
+    return segs;
+  }
+  // Python/Java 的点分路径 → 段
+  if (/^[A-Za-z_][\w]*(\.[\w]+)+$/.test(p) && !p.includes('/')) {
+    return p.split('.').filter(Boolean);
+  }
+  // 裸包名(无相对前缀)且不像路径 → 外部依赖,无法归属本项目模块
+  if (!p.includes('/')) return null;
+  return p.split('/').filter(Boolean);
+}
+
+/** 判断路径段数组是否命中某段正则(返回命中段或 null) */
+function findSegment(segs, re) {
+  for (const s of segs) if (re.test(s)) return s;
+  return null;
+}
+
+/**
+ * 跨模块私有 import 检查(决策 D28:依赖铁律的确定性护栏)。
+ *
+ * 判定逻辑(保守,避免对未采用 public/ 约定的项目制造假阳性):
+ *   1. 源文件归属模块 A,import 解析出的目标路径归属模块 B(A ≠ B)才算跨模块;
+ *   2. 目标路径命中私有子目录(domain/infrastructure/internal-* 等);
+ *   3. 目标模块**确实存在** public/ 契约目录 → critical(有契约却绕过);
+ *      目标模块无 public/ 目录 → info(缺契约目录,提示建立,不判违规);
+ *   4. 同模块内部访问私有目录合法,不报。
+ *
+ * 诚实边界:路径别名(@/、~)、动态 import()、monorepo 跨包解析归入 unverified。
+ */
+function checkCrossModuleImports(root, manifest) {
+  const findings = [];
+  const modules = (manifest.modules || []).filter((m) => m.path);
+  const unverified = [];
+
+  // 模块路径归一化(用于归属判定;按最长前缀匹配,避免 scripts 吃掉 scripts/engine)
+  const moduleDirs = modules
+    .map((m) => ({ id: m.id, name: m.name || m.id, path: String(m.path).replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '') }))
+    .sort((a, b) => b.path.length - a.path.length);
+
+  const hasPublicDir = new Map();
+  for (const m of moduleDirs) {
+    let has = false;
+    try {
+      has = readdirSync(resolve(root, m.path), { withFileTypes: true })
+        .some((e) => e.isDirectory() && PUBLIC_SEGMENTS.test(e.name));
+    } catch {
+      has = false;
+    }
+    hasPublicDir.set(m.id, has);
+  }
+
+  /** 归属模块:返回 { module, restSegs } 或 null */
+  const attribute = (segs) => {
+    const relPath = segs.join('/');
+    for (const m of moduleDirs) {
+      if (relPath === m.path || relPath.startsWith(m.path + '/')) {
+        return { module: m, restSegs: relPath === m.path ? [] : relPath.slice(m.path.length + 1).split('/') };
+      }
+    }
+    return null;
+  };
+
+  let scannedFiles = 0;
+  let aliasHits = 0;
+  let dynamicHits = 0;
+
+  for (const m of modules) {
+    const absDir = resolve(root, m.path);
+    const files = collectCodeFiles(absDir, 200);
+    for (const abs of files) {
+      // 自扫描悖论:审阅器自身含检测规则示例字符串,不参与自扫描
+      if (abs.replace(/\\/g, '/').endsWith('ddd-review.mjs')) continue;
+      const raw = readSafe(abs);
+      if (!raw) continue;
+      scannedFiles++;
+      const fileRel = relative(resolve(root), abs).replace(/\\/g, '/');
+
+      // 别名与动态 import 只计数,不判定(诚实边界)
+      if (/(?:from|require\()\s*['"](?:@|~|#)\//.test(raw)) aliasHits++;
+      if (/\bimport\s*\(/.test(raw)) dynamicHits++;
+
+      const seenLines = new Set();
+      for (const pat of IMPORT_PATTERNS) {
+        // Python/Java 的点分 import 只对对应扩展名生效,避免 TS 的 `import x from` 被误当包名
+        const ext = extname(abs).toLowerCase();
+        if (pat.py && ext !== '.py') continue;
+        if (pat.java && !['.java', '.kt'].includes(ext)) continue;
+
+        for (const match of raw.matchAll(pat.re)) {
+          const importPath = match[pat.pathGroup];
+          const isTypeOnly = Boolean(pat.typeGroup && match[pat.typeGroup]);
+          if (!importPath || !importPath.startsWith('.') && !importPath.includes('/') && !importPath.includes('.')) continue;
+
+          const segs = resolveImportSegments(importPath, fileRel);
+          if (!segs || segs.length === 0) continue;
+
+          const target = attribute(segs);
+          if (!target) continue;                      // 目标不在任何已登记模块内
+          if (target.module.id === m.id) continue;    // 同模块内部,合法
+          if (isTypeOnly) continue;                   // 纯类型导入不构成运行时耦合
+
+          const privateSeg = findSegment(target.restSegs, PRIVATE_SEGMENTS);
+          if (!privateSeg) continue;                  // 走 public/ 或模块根,合法
+
+          // 计算行号
+          const before = raw.slice(0, match.index ?? 0);
+          const line = before.split('\n').length;
+          const key = `${line}:${privateSeg}`;
+          if (seenLines.has(key)) continue;
+          seenLines.add(key);
+
+          const targetHasPublic = hasPublicDir.get(target.module.id);
+          findings.push({
+            dimension: 'layering',
+            rule: 'cross-module-private-import',
+            severity: targetHasPublic ? 'critical' : 'info',
+            where: `${fileRel}:${line}`,
+            what: targetHasPublic
+              ? `模块「${m.name || m.id}」绕过契约直连模块「${target.module.name}」的私有实现（${privateSeg}）——跨模块只允许 import 对方 public/`
+              : `模块「${m.name || m.id}」直连模块「${target.module.name}」的私有实现（${privateSeg}）；目标模块尚无 public/ 契约目录`,
+            suggestion: targetHasPublic
+              ? `改为从对方 public/ 契约导入：import { … } from '${importPath.replace(/\/[^/]*$/, '')}/../public'（或对方公开的等价路径）`
+              : '若该模块需要被跨模块使用，建立 public/ 契约目录并只导出接口/命令/视图类型；否则考虑合并或抽取共享内核',
+          });
+        }
+      }
+    }
+  }
+
+  if (aliasHits > 0) {
+    unverified.push(`检出 ${aliasHits} 处路径别名 import（@/、~/、#/），别名解析未执行，跨模块私有依赖可能漏检`);
+  }
+  if (dynamicHits > 0) {
+    unverified.push(`检出 ${dynamicHits} 处动态 import()，动态导入路径无法静态判定，跨模块私有依赖可能漏检`);
+  }
+  if (scannedFiles === 0) {
+    unverified.push('未找到可扫描的源码文件，跨模块 import 检查未执行');
+  }
+
+  return {
+    findings,
+    stats: {
+      filesScanned: scannedFiles,
+      modulesWithPublic: [...hasPublicDir.values()].filter(Boolean).length,
+      aliasHits,
+      dynamicHits,
+    },
+    unverified,
+  };
+}
 
 const CODE_EXTS = new Set([
   '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.mts', '.cts',
@@ -260,6 +453,11 @@ function checkBoundaries(manifest) {
 /** ② 分层与依赖方向 */
 function checkLayering(manifest, root = process.cwd()) {
   const findings = [];
+  // 依赖铁律的确定性护栏(D28):跨模块绕过 public/ 直连私有实现
+  const cross = checkCrossModuleImports(root, manifest);
+  findings.push(...cross.findings);
+  const crossUnverified = cross.unverified;
+  const crossStats = cross.stats;
   const modules = manifest.modules || [];
   const layerOf = new Map();
   for (const m of modules) {
@@ -300,7 +498,7 @@ function checkLayering(manifest, root = process.cwd()) {
         what: '未从模块路径或其上下文子目录识别出分层结构，无法评估依赖方向',
         suggestion: '若采用 DDD 分层架构，建议目录体现分层（如 src/{domain,application,infrastructure} 或 scripts/{engine,docs,maintenance,infra,verify}）',
       });
-      return { dimension: 'layering', score: 60, findings, checked: true, unverified: ['未识别分层目录，依赖方向检查未执行'] };
+      return { dimension: 'layering', score: 60, findings, checked: true, stats: { crossModule: crossStats }, unverified: ['未识别分层目录，依赖方向检查未执行', ...crossUnverified] };
     }
 
     // 文件级依赖方向检查:domain 层(engine)脚本不得 import 外层子目录/入口编排模块
@@ -338,20 +536,23 @@ function checkLayering(manifest, root = process.cwd()) {
         score: 85,
         findings,
         checked: true,
-        stats: { layers: layersIdentified, subdirs: subDirModules.length },
-        unverified: ['识别到上下文子目录分层，但 domain 层无可扫描源文件，文件级方向检查未执行'],
+        stats: { layers: layersIdentified, subdirs: subDirModules.length, crossModule: crossStats },
+        unverified: ['识别到上下文子目录分层，但 domain 层无可扫描源文件，文件级方向检查未执行', ...crossUnverified],
       };
     }
     const penalty = findings.reduce((acc, f) => acc + (f.severity === 'critical' ? 20 : 10), 0);
-    const unverified = selfSkipped
-      ? ['审阅器自身源码(ddd-review.mjs)不参与自扫描——其源码含检测规则示例字符串会自命中,依赖方向对该文件未验证']
-      : [];
+    const unverified = [
+      ...(selfSkipped
+        ? ['审阅器自身源码(ddd-review.mjs)不参与自扫描——其源码含检测规则示例字符串会自命中,依赖方向对该文件未验证']
+        : []),
+      ...crossUnverified,
+    ];
     return {
       dimension: 'layering',
       score: clampScore(100 - penalty),
       findings,
       checked: true,
-      stats: { layers: layersIdentified, subdirs: subDirModules.length, engineFilesScanned: scanned },
+      stats: { layers: layersIdentified, subdirs: subDirModules.length, engineFilesScanned: scanned, crossModule: crossStats },
       unverified,
     };
   }
@@ -419,7 +620,14 @@ function checkLayering(manifest, root = process.cwd()) {
   }
 
   const score = clampScore(100 - findings.reduce((acc, f) => acc + (f.severity === 'critical' ? 25 : f.severity === 'warning' ? 8 : 2), 0));
-  return { dimension: 'layering', score, findings, checked: true };
+  return {
+    dimension: 'layering',
+    score,
+    findings,
+    checked: true,
+    stats: { crossModule: crossStats },
+    unverified: crossUnverified,
+  };
 }
 
 /** ③ 战术建模要素 */
@@ -1179,6 +1387,92 @@ function runSelfTest() {
     let threw = false;
     try { runDddReview({ root: join(sandbox, 'nonexistent') }); } catch { threw = true; }
     assert(threw, 'manifest.json 缺失必须抛错并提示先跑 /ql-scan');
+
+    // ---- 依赖铁律:跨模块私有 import(D28) ----
+    // 目标模块存在 public/ 却绕过它直连 domain → critical;
+    // 目标模块无 public/ → info(提示建契约,不判违规);
+    // 同模块内部访问 domain、纯类型导入、走 public/ → 均不报。
+    const sb4 = mkdtempSync(join(tmpdir(), 'ql-ddd-cross-import-test-'));
+    try {
+      mkdirSync(join(sb4, '.qiling', 'scan'), { recursive: true });
+      // 模块 combat:有 public/ 契约目录 + domain 私有实现
+      mkdirSync(join(sb4, 'src', 'combat', 'public'), { recursive: true });
+      mkdirSync(join(sb4, 'src', 'combat', 'domain'), { recursive: true });
+      mkdirSync(join(sb4, 'src', 'combat', 'infrastructure'), { recursive: true });
+      writeFileSync(join(sb4, 'src', 'combat', 'public', 'combat-api.ts'),
+        'export interface CombatView { id: string }\n', 'utf8');
+      writeFileSync(join(sb4, 'src', 'combat', 'domain', 'Battle.ts'),
+        'export class Battle {}\n', 'utf8');
+      writeFileSync(join(sb4, 'src', 'combat', 'infrastructure', 'BattleRepo.ts'),
+        'export class BattleRepo {}\n', 'utf8');
+      // 模块 adventure:有 public/ 契约目录
+      mkdirSync(join(sb4, 'src', 'adventure', 'public'), { recursive: true });
+      mkdirSync(join(sb4, 'src', 'adventure', 'domain'), { recursive: true });
+      writeFileSync(join(sb4, 'src', 'adventure', 'public', 'adventure-api.ts'),
+        'export interface AdventureView { id: string }\n', 'utf8');
+      writeFileSync(join(sb4, 'src', 'adventure', 'domain', 'Team.ts'),
+        'export class Team {}\n', 'utf8');
+      // 违规:adventure 直连 combat 的 domain 与 infrastructure
+      writeFileSync(join(sb4, 'src', 'adventure', 'domain', 'BattleBridge.ts'),
+        [
+          "import { Battle } from '../../combat/domain/Battle.ts';",
+          "import { BattleRepo } from '../../combat/infrastructure/BattleRepo.ts';",
+          'export const bridge = () => new Battle();',
+          '',
+        ].join('\n'), 'utf8');
+      // 合法:走 combat 的 public/、同模块内部访问 domain、纯类型导入
+      writeFileSync(join(sb4, 'src', 'adventure', 'domain', 'Legit.ts'),
+        [
+          "import type { CombatView } from '../../combat/public/combat-api.ts';",
+          "import { Team } from './Team.ts';",
+          'export const use = (v: CombatView) => new Team();',
+          '',
+        ].join('\n'), 'utf8');
+      // 目标模块无 public/:应只报 info
+      mkdirSync(join(sb4, 'src', 'progression', 'domain'), { recursive: true });
+      writeFileSync(join(sb4, 'src', 'progression', 'domain', 'Unlock.ts'),
+        'export class Unlock {}\n', 'utf8');
+      writeFileSync(join(sb4, 'src', 'adventure', 'domain', 'ProgBridge.ts'),
+        "import { Unlock } from '../../progression/domain/Unlock.ts';\nexport const u = new Unlock();\n", 'utf8');
+
+      writeFileSync(join(sb4, '.qiling', 'scan', 'manifest.json'), JSON.stringify({
+        schema_version: '1.0', project: { name: 'cross' },
+        modules: [
+          { id: 'combat', name: '战斗', path: 'src/combat', responsibility: '战斗结算与调度', depends_on: [] },
+          { id: 'adventure', name: '冒险', path: 'src/adventure', responsibility: '冒险局内流程', depends_on: [] },
+          { id: 'progression', name: '成长', path: 'src/progression', responsibility: '局外解锁', depends_on: [] },
+        ],
+        features: [], apis: [],
+      }), 'utf8');
+
+      const crossRes = runDddReview({ root: sb4, dimensions: ['layering'] });
+      const crossReport = JSON.parse(readFileSync(crossRes.report_path, 'utf8'));
+      const crossFindings = crossReport.findings.filter((f) => f.rule === 'cross-module-private-import');
+
+      const crit = crossFindings.filter((f) => f.severity === 'critical');
+      assert(crit.length === 2,
+        `绕过 public/ 直连对方 domain/infrastructure 应报 2 条 critical,实际 ${crit.length}:` +
+        crossFindings.map((f) => `${f.severity}@${f.where}`).join(','));
+      assert(crit.every((f) => f.where.includes('BattleBridge.ts')),
+        '违规证据应定位到 BattleBridge.ts 的具体行,实际 ' + crit.map((f) => f.where).join(','));
+      assert(crit.every((f) => /:\d+$/.test(f.where)),
+        '违规证据必须带行号(file:line),实际 ' + crit.map((f) => f.where).join(','));
+      assert(!crossFindings.some((f) => f.where.includes('Legit.ts')),
+        '走 public/ 契约、同模块内部访问与纯类型导入均不得被报,实际误报 ' +
+        crossFindings.filter((f) => f.where.includes('Legit.ts')).map((f) => f.what).join(','));
+      const infoFinding = crossFindings.filter((f) => f.severity === 'info');
+      assert(infoFinding.length === 1 && infoFinding[0].where.includes('ProgBridge.ts'),
+        '目标模块无 public/ 时应降级 info 并提示建契约,实际 ' + JSON.stringify(infoFinding.map((f) => f.severity + '@' + f.where)));
+
+      // 规则归属 layering 维度,且统计可见
+      const crossLayerStat = crossReport.dimension_stats.find((d) => d.dimension === 'layering');
+      assert(crossLayerStat.stats && crossLayerStat.stats.crossModule && crossLayerStat.stats.crossModule.filesScanned > 0,
+        'layering 统计应包含 crossModule.filesScanned,实际 ' + JSON.stringify(crossLayerStat.stats));
+      assert(crossLayerStat.stats.crossModule.modulesWithPublic === 2,
+        '应识别出 2 个含 public/ 的模块(combat/adventure),实际 ' + crossLayerStat.stats.crossModule.modulesWithPublic);
+    } finally {
+      rmSync(sb4, { recursive: true, force: true });
+    }
 
     // ---- 功能级 DDD 适配判定(D22 两轴;D24 三档) ----
     // 用例 1(调查结论锚定):订单履约审批——业务行为 + 不变式 + 状态流转 + 多入口 → full(核心域)

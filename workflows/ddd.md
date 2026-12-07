@@ -2,14 +2,14 @@
 step: ddd
 points: ddd:pre, ddd:post
 agent-roles: ql-reviewer(可选,方案复核)
-produces: .qiling/scan/ddd-report.json, .qiling/docs/chapters/chapter-NN-ddd-audit.md, .qiling/scan/ddd-refactor-plan.md, .qiling/planning/context/ddd-blueprint.md(讨论会冻结), config.json 的 ddd 段(蓝图冻结时)
-consumes: .qiling/scan/manifest.json, 模块源码, .qiling/planning/config.json(可选), .qiling/planning/context/ddd-blueprint.md(存在时续会/复检)
+produces: .qiling/scan/ddd-report.json, .qiling/docs/chapters/chapter-NN-ddd-audit.md, .qiling/scan/ddd-refactor-plan.md, .qiling/planning/context/ddd-blueprint.md(讨论会冻结,九章含领域契约/依赖铁律/端到端走查), config.json 的 ddd 段(蓝图冻结时)
+consumes: .qiling/scan/manifest.json, 模块源码, .qiling/planning/config.json(可选), .qiling/planning/context/ddd-blueprint.md(存在时续会/复检), skills/ql-ddd/references/*(契约/结构/概念模板)
 -->
 
 <purpose>
-**DDD 结构审阅 —— 四维度确定性体检 + AI 重构方案（不改代码）。**
+**DDD 结构审阅 —— 四维度确定性体检 + AI 重构方案 + 七主题改造讨论会（不改代码）。**
 
-项目按领域驱动设计组织时，最容易出问题的四类结构病灶：**限界上下文被技术层切碎**（`services/`、`controllers/`）、**分层依赖倒置**（domain 反向依赖 infrastructure）、**贫血领域模型**（业务逻辑全在服务层）、**通用语言漂移**（同一概念多种叫法）。本工作流用确定性脚本一次性量化这四类问题，再由 AI 把问题翻译成可执行的重构方案。
+项目按领域驱动设计组织时，最容易出问题的四类结构病灶：**限界上下文被技术层切碎**（`services/`、`controllers/`）、**分层依赖倒置**（domain 反向依赖 infrastructure、跨模块绕过 `public/` 直连私有实现）、**贫血领域模型**（业务逻辑全在服务层）、**通用语言漂移**（同一概念多种叫法）。本工作流用确定性脚本一次性量化这四类问题，再由 AI 把问题翻译成可执行的重构方案，最后通过七主题讨论会收敛成《DDD 改造蓝图》。
 
 **铁律：只诊断与建议，绝不修改业务代码。** 落地改造走 `/ql-add` 或 `/ql-replace`。
 </purpose>
@@ -52,9 +52,18 @@ node <插件路径>/scripts/ddd-review.mjs --root . [--dimensions boundaries,lay
 - **`.qiling/scan/ddd-report.json`** —— 机读报告：
   - `total_score` / `grade`（A/B/C/D）/ `scores`（四维度分项）
   - `findings[]`：每条含 `dimension` / `rule` / `severity`（critical/warning/info）/ `where`（`file:line` 或模块路径）/ `what` / `suggestion`
-  - `dimension_stats[]`：各维度统计（如战术建模扫描文件数与要素计数）
-  - `unverified[]`：**无法确定性判定的项必须显式列出**（如未识别分层目录时依赖方向未检查）
+  - `dimension_stats[]`：各维度统计（如战术建模扫描文件数与要素计数；`layering.stats.crossModule` 含跨模块 import 扫描数与违规数）
+  - `unverified[]`：**无法确定性判定的项必须显式列出**（如未识别分层目录时依赖方向未检查、路径别名/动态 import 无法静态解析）
 - **`.qiling/docs/chapters/chapter-NN-ddd-audit.md`** —— 人读审阅章（frontmatter 带 `feature: "ddd-audit"`，可在文档面板阅读）
+
+**`layering` 维度含依赖铁律的确定性护栏（D28）：**
+
+| 规则 | 判定 | 严重度 |
+|------|------|--------|
+| `cross-module-private-import` | 跨模块 import 命中对方私有目录（`domain`/`infrastructure`/`internal-*`），且**对方确有 `public/` 契约目录** | critical |
+| `cross-module-private-import` | 同上，但对方尚无 `public/` 目录（缺契约，非违规） | info（提示建契约） |
+
+不报的情形：同模块内部访问私有目录、纯 `import type` 类型导入、走对方 `public/` 契约。路径别名（`@/`、`~/`）与动态 `import()` 无法静态解析，计入 `unverified` 不冒充已检查。
 
 **主会话须亲自核对：**
 
@@ -113,7 +122,7 @@ node <插件路径>/scripts/ddd-review.mjs --root . [--dimensions boundaries,lay
 - 重构方案：.qiling/scan/ddd-refactor-plan.md
 ```
 
-## 步骤 3.5: DDD 改造讨论会(决策 D25/D26——DDD 是架构级变更,必须反复探讨才能收敛)
+## 步骤 3.5: DDD 改造讨论会(决策 D26/D28——DDD 是架构级变更,必须反复探讨才能收敛)
 
 **这一步是 `/ql-ddd` 与"跑一个脚本"的区别所在。** DDD 改造是**整个设计结构的变更**——限界上下文怎么划、核心域是什么、聚合边界在哪、按什么路线迁移,每一个都是需要与用户反复讨论才能收敛的架构决策,**绝不允许一次拍板定终身**。因此本步骤是一个**多主题讨论会**(借鉴 `/ql-design` 的讨论驱动模式),讨论产出冻结为《DDD 改造蓝图》(`templates/ddd-blueprint.md`),蓝图再驱动分步落地。
 
@@ -144,20 +153,36 @@ node <插件路径>/scripts/ddd-review.mjs --root . [--dimensions boundaries,lay
 | 主题 | 讨论问题 | 蓝图落点 | 收敛判据 |
 |------|----------|----------|----------|
 | **T1 子域分类** | 哪些是核心域(业务差异化在哪)?哪些支撑?哪些可以直接买现成? | 第二章 | 每个子域都有分类与理由;通用域明确"买"的方案 |
-| **T2 限界上下文与目标结构** | 目标结构长什么样?拆几个上下文?上下文之间靠什么协作(事件/防腐层)? | 第三章(含 Mermaid) | 用户看图确认上下文划分;每条协作关系有明确机制 |
-| **T3 通用语言** | 核心概念定什么名?现有同义词怎么收敛? | 第四章 | 术语表覆盖核心概念;每个概念只有一个名字 |
-| **T4 聚合边界** | 每个上下文里,哪些对象独立生命周期?不变式是什么?聚合根是谁? | 第五章 | 每个聚合有根、有不变式清单;跨聚合协作方式明确 |
-| **T5 改造策略与路线图** | 按什么顺序改?先建新结构再迁移还是绞杀者模式?每步怎么验收、怎么回滚? | 第六章 | 每步可独立验证、可回滚;标注 /ql-add 或 /ql-replace |
+| **T2 限界上下文与目标结构** | 目标结构长什么样?拆几个上下文?**每个上下文不负责什么?** 上下文之间靠什么协作(事件/防腐层)? | 第三章(含 Mermaid) | 用户看图确认上下文划分;每条协作关系有明确机制;**每个上下文的"不负责"栏已填满** |
+| **T3 领域契约** | 每个上下文对外暴露什么?状态由谁管?外部禁止做什么? | 第四章(每上下文一节) | 每个上下文按 `references/domain-contract-template.md` 填齐六节;公开入口 3~8 个;接口名表达业务意图;Command/View 分离;**"不负责/禁止外部"栏非空** |
+| **T4 通用语言** | 核心概念定什么名?现有同义词怎么收敛? | 第五章 | 术语表覆盖核心概念;每个概念只有一个名字 |
+| **T5 聚合边界** | 每个上下文里,哪些对象独立生命周期?不变式是什么?聚合根是谁?**哪些模块明确不需要聚合?** | 第六章 | 每个聚合有根、有不变式清单;三问都答"无必须一起成立"的模块已明确标注"无聚合";跨聚合协作方式明确 |
+| **T6 目录结构与依赖铁律** | 目标目录长什么样?跨模块 import 怎么约束?用什么语言机制落地? | 第七章 | 目录树含 `public/` 契约层;依赖铁律四条写明;落地机制(语言特性/CI 护栏)已选型 |
+| **T7 端到端走查 + 改造路线图** | 挑一个真实功能走一遍,蓝图自洽吗?按什么顺序改?先建新结构再迁移还是绞杀者模式?每步怎么验收、怎么回滚? | 第九章 + 第八章 | 走查能跑通(各上下文职责清楚、交换数据明确、**至少一条严禁跨越的边界在时序图中体现**);每步可独立验证、可回滚;标注 /ql-add 或 /ql-replace |
 
 **讨论纪律:**
-- 业务语义问题(核心域是什么、上下文怎么分)由用户主导,AI 提供选项与结构化建议,**不替用户判断业务**
-- 技术问题(防腐层选型、事件机制)AI 给方案与取舍,用户确认
+- 业务语义问题(核心域是什么、上下文怎么分、契约暴露什么)由用户主导,AI 提供选项与结构化建议,**不替用户判断业务**
+- 技术问题(防腐层选型、事件机制、依赖落地机制)AI 给方案与取舍,用户确认
 - 讨论可以跨多个会话进行:蓝图 status=draft 落盘后,下次跑 `/ql-ddd` 检测到未冻结蓝图时**自动续会**(从最后一个未收敛主题继续),不从零开始
-- `ql-reviewer` 可选:对蓝图做独立复核(上下文划分是否对症、路线图是否可执行)
+- `ql-reviewer` 可选:对蓝图做独立复核(上下文划分是否对症、契约入口是否泄漏内部、路线图是否可执行)
+- **T3 与 T6 是本轮新增的两块硬骨头**:契约决定"外部能做什么",依赖铁律决定"外部不能碰什么"——两者必须互相印证。若某上下文契约里的 Command 需要对方私有数据才能实现,说明 T2/T3 的边界划分有误,回 T2 重谈
 
 ### 3.5d 蓝图冻结(收敛后的唯一拍板点)
 
-五个主题全部收敛后,`AskUserQuestion` 最终确认冻结:
+**冻结前自检(七主题全部收敛才允许冻结):**
+
+- [ ] 第二章:每个子域有分类与理由
+- [ ] 第三章:每个上下文的"负责/不负责"两栏都填满
+- [ ] 第四章:每个上下文按契约模板填齐六节,公开入口 3~8 个,接口名非 CRUD
+- [ ] 第五章:每个概念只有一个名字
+- [ ] 第六章:每个聚合有根与不变式清单;**无聚合的上下文已明确标注**
+- [ ] 第七章:目录树含 `public/` 契约层,依赖铁律四条 + 落地机制已选型
+- [ ] 第八章:每步可独立验证、可回滚,标注走法
+- [ ] 第九章:端到端走查跑通,至少一条严禁跨越的边界在时序图中体现
+
+任一项未满足 → 回对应主题继续讨论,不得带病冻结。
+
+七主题全部收敛后,`AskUserQuestion` 最终确认冻结:
 
 - 冻结 → 蓝图 `status=frozen`;**此时才写** `config.json`:`ddd.enabled=true` + `ddd.mode`(按蓝图子域投入档位) + `ddd.scope="ddd-blueprint"` + 蓝图路径;给出路线图第 1 步的**具体派发指令**(跑 `/ql-replace <目标>`,任务卡 = 蓝图第 1 步)
 - 用户要求再改 → 回到对应主题继续讨论(回 3.5c)
@@ -166,6 +191,7 @@ node <插件路径>/scripts/ddd-review.mjs --root . [--dimensions boundaries,lay
 ### 3.5e 落地与复检循环(蓝图驱动,跨会话渐进)
 
 - 每步落地(用户跑 `/ql-replace` / `/ql-add`)后重跑 `/ql-ddd`:脚本产出报告后,AI **对照蓝图**核对该步验收标准,把复检结果追加到蓝图附录 A(append-only)
+- 复检必须显式核对两件事:①该步涉及的上下文契约是否仍成立(无外部绕过 Command 改状态);②`cross-module-private-import` 违规数是否下降(依赖铁律是否真正落地)
 - 达标 → 路线图该步骤 `done`,自动给出下一步派发指令
 - 不达标 → 分析原因;是实施问题则建议修复;是设计问题则**回到讨论会修订蓝图**(附录 B 追加修订记录),蓝图版本演进
 - 全部步骤 `done` 且复检达标 → 归档蓝图;`config.json` 的 `ddd.scope` 更新为已完成的上下文范围

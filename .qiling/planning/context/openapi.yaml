@@ -88,7 +88,7 @@
 openapi: 3.1.0
 info:
   title: 器灵 Zcode 工作流插件(qiling)
-  version: 1.9.1
+  version: 1.10.0
   description: |
     非 HTTP 项目,契约字段按转译表理解(workflows/design.md 步骤 3)。
 
@@ -411,23 +411,30 @@ paths:
   /commands/ql-ddd:
     post:
       tags: [commands]
-      summary: DDD 结构审阅与改造讨论会——四维度诊断、多主题讨论收敛、蓝图冻结与分步改造路由(D25/D26)
+      summary: DDD 结构审阅与改造讨论会——四维度诊断、七主题讨论收敛、蓝图冻结与分步改造路由(D26/D28)
       description: |
         执行 workflows/ddd.md：消费 .qiling/scan/manifest.json（缺失时提示先跑 /ql-scan），
         运行 scripts/ddd-review.mjs 确定性检测四个维度并评分，产出
         .qiling/scan/ddd-report.json 与 .qiling/docs/chapters/chapter-NN-ddd-audit.md；
         随后由 AI 基于报告生成 .qiling/scan/ddd-refactor-plan.md 重构方案文档。
-        审阅后进入 **DDD 改造讨论会（D25/D26）**——DDD 是架构级变更，必须反复探讨
+        审阅后进入 **DDD 改造讨论会（D26/D28）**——DDD 是架构级变更，必须反复探讨
         才能完成：①报告解读——findings 翻译成业务语言 + 概念教学；②经用户确认进入
-        逐主题讨论会（T1 子域分类 → T2 限界上下文与目标结构（Mermaid 推面板看图拍板）
-        → T3 通用语言表 → T4 聚合边界 → T5 改造路线图），每主题确认收敛才进下一个，
-        用户有异议即回退重谈；③冻结 .qiling/planning/context/ddd-blueprint.md
-        （唯一拍板点，冻结时才写 .qiling/planning/config.json 的 ddd 偏好），按路线图
-        分步路由 /ql-replace；④每步落地后重跑本命令对照蓝图验收，复检记录追加蓝图
-        附录 A，不达标回讨论会修订（附录 B 追加）；⑤蓝图 draft 落盘支持跨会话续作。
+        逐主题讨论会（T1 子域分类 → T2 限界上下文与目标结构（含"不负责"栏，Mermaid
+        推面板看图拍板）→ T3 领域契约（每上下文六节：职责/边界/内部组成/
+        Query+Command+Event/依赖/不变量；公开入口 3~8 个且接口名表达业务意图）
+        → T4 通用语言表 → T5 聚合边界（三问判据 + 明确标注"无聚合"的上下文）
+        → T6 目录结构与依赖铁律（跨模块只 import 对方 public/，落地机制选型）
+        → T7 端到端走查 + 改造路线图（真实功能走一遍，至少一条严禁跨越的边界在时序图中体现）），
+        每主题确认收敛才进下一个，用户有异议即回退重谈；③**冻结前自检清单全绿后**
+        冻结 .qiling/planning/context/ddd-blueprint.md（九章，唯一拍板点，冻结时才写
+        .qiling/planning/config.json 的 ddd 偏好），按路线图分步路由 /ql-replace；
+        ④每步落地后重跑本命令对照蓝图验收，复检须核对上下文契约是否仍成立与
+        cross-module-private-import 违规数是否下降，记录追加蓝图附录 A，
+        不达标回讨论会修订（附录 B 追加）；⑤蓝图 draft 落盘支持跨会话续作。
         存量改动成本高时可选「仅新增按 DDD」（assess 判定写 config，经确认）。
-        纪律：不改任何业务代码；一次拍板定终身被禁止；config 写入只在蓝图冻结时刻；
-        冻结后的蓝图只能经附录 B 追加修订；业务语义问题由用户主导。
+        纪律：不改任何业务代码；一次拍板定终身被禁止；不得带病冻结；
+        config 写入只在蓝图冻结时刻；冻结后的蓝图只能经附录 B 追加修订；
+        业务语义问题由用户主导。
       parameters:
         - name: dimensions
           in: query
@@ -718,7 +725,11 @@ paths:
         [--out-dir <dir>] [--dimensions boundaries,layering,tactical,ubiquitous]
         [--json] [--self-test] —— 零依赖消费 .qiling/scan/manifest.json 与模块源码,
         确定性检测:①限界上下文边界(技术层划分/上帝模块/伪共享内核/职责重叠)
-        ②分层与依赖方向(domain→application→infrastructure 单向、反向依赖与循环)
+        ②分层与依赖方向(domain→application→infrastructure 单向、反向依赖与循环;
+        含依赖铁律确定性护栏 cross-module-private-import——跨模块 import 命中对方
+        domain/infrastructure/internal-* 且对方确有 public/ 契约目录记 critical,
+        对方无 public/ 时降 info 提示建契约;同模块内部访问、纯 import type、
+        走 public/ 均不报;路径别名与动态 import() 计入 unverified,D28)
         ③战术建模要素(聚合根/值对象/领域服务/仓储/领域事件落地情况)
         ④通用语言一致性(同义词组术语漂移与命名风格混用);产出
         .qiling/scan/ddd-report.json 与 .qiling/docs/chapters/chapter-NN-ddd-audit.md(D20)。

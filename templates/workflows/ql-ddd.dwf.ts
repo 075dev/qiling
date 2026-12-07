@@ -1,5 +1,5 @@
 /* zcode-workflow
-description: 器灵 DDD 结构审阅工作流——确定性四维度体检（限界上下文边界/分层依赖/战术建模/通用语言），产出机读报告与审阅章节，独立评审员复核重构方案；**讨论会引导（D26）由主会话接手执行**。
+description: 器灵 DDD 结构审阅工作流——确定性四维度体检（限界上下文边界/分层依赖/战术建模/通用语言，含跨模块绕过 public/ 直连私有实现的依赖铁律护栏），产出机读报告与审阅章节，独立评审员复核重构方案；**七主题讨论会引导（D26/D28）由主会话接手执行**。
 whenToUse: 需要确定性体检 DDD 结构健康度并产出可执行重构方案时使用；体检与方案由本工作流完成，后续讨论会（报告解读与逐主题收敛）由主会话按 /ql-ddd 流程继续。
 args:
   dimensions:
@@ -233,7 +233,7 @@ await artifact.markdown("ql-ddd-report", reportMd, {
 const result: DddWorkflowReport = {
   conclusion: `DDD 四维度审阅完成：综合得分 ${ddd.total_score}/100（等级 ${ddd.grade}），检出 ${ddd.finding_count} 个结构问题（严重 ${ddd.severity_counts.critical} 条）${
     planReview ? `；重构方案${planReview.approved ? "已通过独立复核" : "待完善"}` : ""
- }。审阅只做诊断，未修改任何业务代码。**下一步（主会话必做）**：按 /ql-ddd 的 D26 讨论会流程继续——报告解读（findings 翻译业务语言）→ AskUserQuestion 确认进入讨论会 → T1-T5 逐主题收敛 → 冻结《DDD 改造蓝图》（工作流不覆盖 AskUserQuestion 交互段）。`,
+ }。审阅只做诊断，未修改任何业务代码。**下一步（主会话必做）**：按 /ql-ddd 的 D26/D28 讨论会流程继续——报告解读（findings 翻译业务语言）→ AskUserQuestion 确认进入讨论会 → T1-T7 逐主题收敛（含领域契约与目录依赖铁律）→ 冻结前自检清单全绿 → 冻结《DDD 改造蓝图》（工作流不覆盖 AskUserQuestion 交互段）。`,
   findings: findingsForReport,
   verified: verifiedChecks,
   notCovered: notCoveredChecks,

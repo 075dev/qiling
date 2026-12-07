@@ -5,6 +5,51 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.37.0] - 2026-12-07
+
+### 吸收「领域模块化设计」方法论——`/ql-ddd` 讨论会 5 主题扩到 7 主题，依赖铁律做成确定性护栏
+
+**背景:** 用户提供自制的「领域模块化设计」技能，要求吸收进 DDD。比对确认现有 `/ql-ddd` 在 D26 讨论会框架下已有子域分类/上下文结构/通用语言/聚合边界/路线图五主题，但缺三块实质内容：**领域契约**（每个上下文对外暴露什么、禁止外部做什么）、**目录与依赖铁律**（跨模块只 import 对方 `public/`）、**端到端走查**（用一个真实功能验证蓝图自洽）。三块恰是「模块边界可执行化」的关键。
+
+### 新增三份方法论参考（`skills/ql-ddd/references/`）
+
+- **`domain-contract-template.md`** —— 领域契约模板：职责 / 边界（不负责 + 禁止外部）/ 内部组成 / 对外接口（Query + Command + Event + View）/ 依赖 / 关键规则（不变量）六节；含正例、反例与契约规格表（公开入口 3~8 个、接口名表达业务意图、只读 View 与内部状态分离）
+- **`module-structure-template.md`** —— 目录与依赖铁律：典型 `public/` + `domain/` + `infrastructure/` 结构、四条依赖铁律、TS/Java/Python/C#/Go/Rust/Unity 七语言落地机制对照、多人联机注意事项
+- **`ddd-concepts.md`** —— 实体/值对象/聚合/聚合根/领域服务/仓储/应用服务/领域事件速查，含「判断一个模块该不该有聚合」三问判据与四种常见误用
+
+### `/ql-ddd` 讨论会扩到七主题
+
+| 主题 | 变化 |
+|------|------|
+| T1 子域分类 | 不变 |
+| T2 上下文与目标结构 | **补「不负责」栏**，必须填满 |
+| T3 领域契约 | ★新增，每上下文按模板填六节 |
+| T4 通用语言 | 原 T3 |
+| T5 聚合边界 | **补三问判据 + 明确标注「无聚合」的上下文** |
+| T6 目录结构与依赖铁律 | ★新增，含落地机制选型 |
+| T7 端到端走查 + 路线图 | ★新增走查，至少一条严禁跨越的边界在时序图中体现 |
+
+同时新增**冻结前自检清单**：七主题全收敛 + 九章自检全绿才允许冻结，禁止带病冻结。蓝图模板从 6 章扩到 9 章。
+
+### 依赖铁律做成确定性护栏（`layering` 维度新规则）
+
+`scripts/engine/ddd-review.mjs` 新增 `cross-module-private-import`：
+
+| 情形 | 严重度 |
+|------|--------|
+| 跨模块 import 命中对方 `domain`/`infrastructure`/`internal-*`，且对方**确有** `public/` 目录 | critical |
+| 同上，但对方尚无 `public/` 目录（缺契约，非违规） | info（提示建契约） |
+| 同模块内部访问私有目录 / 纯 `import type` / 走对方 `public/` | 不报 |
+
+证据带 `file:line`；路径别名（`@/`、`~/`）与动态 `import()` 无法静态解析，计入 `unverified` 不冒充已检查。支持 ES import / export-from / require / Python / Go / Java·Kotlin 等 import 形态。
+
+### 验证
+
+- `npm run ddd:test` 47 项断言绿（新增 8 项：2 critical + 1 info 精确计数、行号证据、三类合法情形零误报、`modulesWithPublic` 统计）
+- 本仓库实跑 100/100（A 级，`crossModule.filesScanned=20`，零误报）
+- 契约 1.9.1 → **1.10.0**（描述增强，无端点变更）；决策 **D28**
+- 版本五处同步 0.37.0；`validate` / `verify:flow` / `docsmap:check` 全绿
+
 ## [0.36.0] - 2026-12-06
 
 ### `/ql-*` 动态工作流默认调起修复——按名实跑三轮暴露四个运行层问题

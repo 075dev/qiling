@@ -1,6 +1,6 @@
 ---
 ql_state_version: '1.0'
-ql_version: '0.36.0'
+ql_version: '0.37.0'
 current_phase: 1
 status: shipped
 api_endpoints_count: 33

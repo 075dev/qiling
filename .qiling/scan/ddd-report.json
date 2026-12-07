@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-06T07:24:01.271Z",
+  "generated_at": "2026-12-07T15:06:18.216Z",
   "project": {
     "name": "器灵 Zcode 工作流插件(@qiling/zcode-workflow)",
     "slug": "qiling",
@@ -46,7 +46,13 @@
       "stats": {
         "layers": "application/domain/infrastructure",
         "subdirs": 6,
-        "engineFilesScanned": 4
+        "engineFilesScanned": 4,
+        "crossModule": {
+          "filesScanned": 20,
+          "modulesWithPublic": 0,
+          "aliasHits": 0,
+          "dynamicHits": 0
+        }
       },
       "unverified": [
         "审阅器自身源码(ddd-review.mjs)不参与自扫描——其源码含检测规则示例字符串会自命中,依赖方向对该文件未验证"
